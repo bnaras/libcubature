@@ -908,6 +908,19 @@ static int converged(unsigned fdim, const esterr *ee,
 #define VAL(j) ee[j].val
 #include "converged.h"
 
+/* converged() asks whether the error is larger than the tolerance, which
+   is false for NaN, so it takes NaN for convergence.  The totals also
+   cannot become finite again (Inf - Inf = NaN when a region is removed),
+   so the integration has to stop with an error. */
+static int all_finite(unsigned fdim, const esterr *ee)
+{
+     unsigned j;
+     for (j = 0; j < fdim; ++j)
+	  if (!(fabs(ee[j].val) <= DBL_MAX && fabs(ee[j].err) <= DBL_MAX))
+	       return 0;
+     return 1;
+}
+
 /***************************************************************************/
 
 /* adaptive integration, analogous to adaptintegrator.cpp in HIntLib */
@@ -926,6 +939,7 @@ static int rulecubature(rule *r, unsigned fdim,
      region *R = NULL; /* array of regions to evaluate */
      size_t nR_alloc = 0;
      esterr *ee = NULL;
+     int ret;
 
      if (fdim <= 1) norm = ERROR_INDIVIDUAL; /* norm is irrelevant */
      if (norm < 0 || norm > ERROR_LINF) return FAILURE; /* invalid norm */
@@ -947,7 +961,8 @@ static int rulecubature(rule *r, unsigned fdim,
      numEval += r->num_points;
 
      while (numEval < maxEval || !maxEval) {
-	  if (converged(fdim, regions.ee, reqAbsError, reqRelError, norm))
+	  if (!all_finite(fdim, regions.ee)
+	      || converged(fdim, regions.ee, reqAbsError, reqRelError, norm))
 	       break;
 
 	  if (parallel) { /* maximize potential parallelism */
@@ -1017,12 +1032,17 @@ static int rulecubature(rule *r, unsigned fdim,
 	  }
 	  destroy_region(&regions.items[i]);
      }
+     for (j = 0; j < fdim; ++j) {
+	  ee[j].val = val[j];
+	  ee[j].err = err[j];
+     }
+     ret = all_finite(fdim, ee) ? SUCCESS : FAILURE;
 
      /* printf("regions.nalloc = %d\n", regions.nalloc); */
      free(ee);
      heap_free(&regions);
      free(R);
-     return SUCCESS;
+     return ret;
 
 bad:
      free(ee);

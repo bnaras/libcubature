@@ -27,6 +27,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <math.h>
+#include <float.h>
 
 #include "cubature.h"
 
@@ -347,6 +348,11 @@ int pcubature_v_buf(unsigned fdim, integrand_v f, void *fdata,
 	  unsigned mi;
 
 	  eval_integral(vc, m, fdim, dim, V, &mi, val, err, val1);
+	  /* NaN or infinite values cannot become finite again, because the
+	     later rules use the same points, and converged() can take them
+	     for convergence */
+	  for (i = 0; i < fdim; ++i)
+	       if (!(fabs(val[i]) <= DBL_MAX)) goto done; /* FAILURE */
 	  if (converged(fdim, val, err, reqAbsError, reqRelError, norm)
 	      || (numEval > maxEval && maxEval)) {
 	       ret = SUCCESS;

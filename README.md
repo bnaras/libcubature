@@ -163,9 +163,10 @@ estimated errors are based on an embedded cubature rule of lower order;
 for smooth functions, this estimate is usually conservative.)
 
 The return value of `hcubature` and `pcubature` is 0 on success and
-nonzero if there was an error (mainly only out-of-memory situations or
-if the integrand signals an error). For a nonzero return value, the
-contents of the `VAL` and `ERR` arrays are undefined.
+nonzero if there was an error (mainly only out-of-memory situations, or
+if the integrand signals an error, or if the integral or its estimated
+error is NaN or infinite). For a nonzero return value, the contents of
+the `VAL` and `ERR` arrays are undefined.
 
 The integrand function `F` should be a function of the form:
 
