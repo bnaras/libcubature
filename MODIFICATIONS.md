@@ -20,6 +20,7 @@ original files have been kept.
 | April 2026 | `hcubature.c`, `pcubature.c`, `cubature.h` | New return code `CUBATURE_NOT_CONVERGED` (2) when `maxEval` is reached before the requested tolerance. The original returns 0. |
 | April 2026 | `hcubature.c`, `pcubature.c`, `cubature.h` | New functions `hcubature_robust`, `hcubature_v_robust`, `pcubature_robust` and `pcubature_v_robust`. |
 | December 2026 | `hcubature.c`, `pcubature.c`, `cubature.h` | The integration stops and returns `CUBATURE_FAILURE` (1) when the integral or its error is NaN or infinite. The original can return 0. |
+| December 2026 | `hcubature.c` | The total error is summed again when its accumulated rounding error is not negligible, and before the integration stops. The original only adds and subtracts. With the increased errors of `hcubature_robust`, it could then miss that it had converged, or stop too early. No difference was seen without `robust`. |
 | December 2026 | `hcubature.c` | A lower limit above the upper limit is replaced by the limits in increasing order and a change of sign. The original is documented only for lower limits that are not above the upper ones. There, the error estimate of such an integral in one dimension is negative, so that the integration stops too early. |
 | December 2026 | `converged.h` | `ERROR_PAIRED` uses the absolute values of a pair for the relative tolerance. In the original, a pair of negative values never meets it. |
 

@@ -840,6 +840,7 @@ typedef struct {
      heap_item *items;
      unsigned fdim;
      esterr *ee; /* array of length fdim of the total integrand & error */
+     double *drift; /* bound on the rounding error of each total error */
 } heap;
 
 static void heap_resize(heap *h, size_t nalloc)
@@ -863,9 +864,11 @@ static heap heap_alloc(size_t nalloc, unsigned fdim)
      h.items = 0;
      h.fdim = fdim;
      h.ee = (esterr *) malloc(sizeof(esterr) * fdim);
-     if (h.ee) {
-	  for (i = 0; i < fdim; ++i) h.ee[i].val = h.ee[i].err = 0;
-	  heap_resize(&h, nalloc);
+     h.drift = (double *) malloc(sizeof(double) * fdim);
+     if (h.ee && h.drift) {
+	  for (i = 0; i < fdim; ++i)
+	       h.ee[i].val = h.ee[i].err = h.drift[i] = 0;
+	  heap_resize(&h, nalloc); /* otherwise items is NULL */
      }
      return h;
 }
@@ -877,6 +880,32 @@ static void heap_free(heap *h)
      heap_resize(h, 0);
      h->fdim = 0;
      free(h->ee);
+     free(h->drift);
+}
+
+/* The totals are updated by adding and subtracting. If a region with a huge
+   error is removed, the rounding error of the huge total remains. The total can
+   then stay above the tolerance forever, or fall below it too early. So we keep
+   a bound on the rounding error, and sum again when it is not negligible. */
+static void heap_sum_again(heap *h)
+{
+     size_t i;
+     unsigned j;
+     for (j = 0; j < h->fdim; ++j) h->ee[j].val = h->ee[j].err = 0;
+     for (i = 0; i < h->n; ++i)
+	  for (j = 0; j < h->fdim; ++j) {
+	       h->ee[j].val += h->items[i].ee[j].val;
+	       h->ee[j].err += h->items[i].ee[j].err;
+	  }
+     for (j = 0; j < h->fdim; ++j) h->drift[j] = 0;
+}
+
+static int heap_drifted(const heap *h)
+{
+     unsigned j;
+     for (j = 0; j < h->fdim; ++j)
+	  if (h->drift[j] > 1e-3 * fabs(h->ee[j].err)) return 1;
+     return 0;
 }
 
 static int heap_push(heap *h, heap_item hi)
@@ -887,6 +916,7 @@ static int heap_push(heap *h, heap_item hi)
      for (i = 0; i < fdim; ++i) {
 	  h->ee[i].val += hi.ee[i].val;
 	  h->ee[i].err += hi.ee[i].err;
+	  h->drift[i] += DBL_EPSILON * fabs(h->ee[i].err);
      }
      insert = h->n;
      if (++(h->n) > h->nalloc) {
@@ -954,6 +984,7 @@ static heap_item heap_pop(heap *h)
      {
 	  unsigned i, fdim = h->fdim;
 	  for (i = 0; i < fdim; ++i) {
+	       h->drift[i] += DBL_EPSILON * fabs(h->ee[i].err);
 	       h->ee[i].val -= ret.ee[i].val;
 	       h->ee[i].err -= ret.ee[i].err;
 	  }
@@ -1087,9 +1118,13 @@ static int rulecubature(rule *r, unsigned fdim,
      numEval += r->num_points;
 
      while (numEval < maxEval || !maxEval) {
-	  if (!all_finite(fdim, regions.ee)
-	      || converged(fdim, regions.ee, reqAbsError, reqRelError, norm))
-	       break;
+	  if (!all_finite(fdim, regions.ee)) break;
+	  if (heap_drifted(&regions)) heap_sum_again(&regions);
+	  if (converged(fdim, regions.ee, reqAbsError, reqRelError, norm)) {
+	       heap_sum_again(&regions);
+	       if (converged(fdim, regions.ee, reqAbsError, reqRelError, norm))
+		    break;
+	  }
 
 	  if (parallel) { /* maximize potential parallelism */
 	       /* adapted from I. Gladwell, "Vectorization of one
