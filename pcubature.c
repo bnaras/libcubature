@@ -418,16 +418,12 @@ int pcubature_v(unsigned fdim, integrand_v f, void *fdata,
 
 /* Robust variant: start Clenshaw-Curtis at a denser initial order in
    every dimension so that the first convergence check sees a grid
-   that is less likely to structurally miss localized integrand
-   features. The value `robust` is interpreted as the minimum starting
-   order m for every dimension (so robust=2 → 9 points per dim at
-   first evaluation; robust=3 → 17 points per dim). Default (robust=0)
-   behavior is identical to pcubature_v. This is an opt-in safety net;
-   it makes the failing case from hcubature's fool's-convergence test
-   at least *partially* recoverable at a cost proportional to
-   (2^(robust+1)+1)^dim function evaluations up front. It does NOT
-   promise correctness on pathologically localized integrands -- for
-   those, use hcubature(..., robust = TRUE) or Cuba's cuhre/divonne. */
+   that is less likely to miss a narrow part of the integrand. The
+   value `robust` is interpreted as the minimum starting order m for
+   every dimension (so robust=2 → 9 points per dim at first evaluation;
+   robust=3 → 17 points per dim). Default (robust=0) behavior is
+   identical to pcubature_v. It starts with (2^(robust+1)+1)^dim
+   function evaluations. A narrow peak can still be missed. */
 int pcubature_v_robust(unsigned fdim, integrand_v f, void *fdata,
 		       unsigned dim, const double *xmin, const double *xmax,
 		       size_t maxEval, double reqAbsError, double reqRelError,

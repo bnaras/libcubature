@@ -120,12 +120,12 @@ int hcubature_v(unsigned fdim, integrand_v f, void *fdata,
 
 /* as hcubature / hcubature_v, but with optional "robust" error
    estimation enabled. When robust != 0, three additional safeguards
-   are active, at the cost of some extra flops per region and a
-   modest increase in function evaluations for non-smooth integrands:
-   (1) a degree-3 null rule difference is computed alongside the
-       existing degree-5 one and combined with a Cuhre-style
-       decay-check formula (Berntsen, Espelid & Genz, ACM TOMS 17(4),
-       437-451 (1991));
+   are active, at the cost of some extra flops per region and more
+   function evaluations:
+   (1) in two or more dimensions, a degree-3 null rule difference is
+       computed alongside the existing degree-5 one and combined with a
+       Cuhre-style decay-check formula (Berntsen, Espelid & Genz, ACM
+       TOMS 17(4), 437-451 (1991));
    (2) a parent-child consistency check is applied at the split step,
        inflating the children's error by the discrepancy between the
        sum of their estimates and the parent's prior estimate;
@@ -135,8 +135,11 @@ int hcubature_v(unsigned fdim, integrand_v f, void *fdata,
    When robust == 0 the behavior is identical to hcubature /
    hcubature_v, bit-for-bit, and no extra work is done.
    These safeguards address the TODO at the top of hcubature.c (two-
-   level error estimation) and substantially reduce "fool's
-   convergence" on integrands with thin or localized support. */
+   level error estimation). A wrong result that is reported as
+   converged becomes less frequent in one dimension, and only slightly
+   less frequent in two and three dimensions. The evaluation points of
+   the rule are the same, so nothing changes if all points of the first
+   evaluation miss the important part of the integrand. */
 int hcubature_robust(unsigned fdim, integrand f, void *fdata,
 		     unsigned dim, const double *xmin, const double *xmax,
 		     size_t maxEval, double reqAbsError, double reqRelError,
@@ -190,12 +193,10 @@ int pcubature(unsigned fdim, integrand f, void *fdata,
 /* Robust variants of pcubature / pcubature_v: when robust > 0, the
    Clenshaw-Curtis rule starts at order m=robust in every dimension
    (instead of m=0), providing denser initial sampling that is less
-   likely to structurally miss localized integrand features. Cost
-   scales as (2^(robust+1)+1)^dim extra function evaluations up
-   front. robust = 0 is identical to the non-robust entry points.
-   This does NOT promise correctness for arbitrarily localized
-   integrands; for those, prefer hcubature(..., robust = 1) or
-   Cuba cuhre / divonne. */
+   likely to miss a narrow part of the integrand. It starts with
+   (2^(robust+1)+1)^dim function evaluations. robust = 0 is identical
+   to the non-robust entry points. A narrow peak can still be missed;
+   if its position is known, integrate over a small region around it. */
 int pcubature_robust(unsigned fdim, integrand f, void *fdata,
 		     unsigned dim, const double *xmin, const double *xmax,
 		     size_t maxEval, double reqAbsError, double reqRelError,

@@ -1016,11 +1016,10 @@ static int all_finite(unsigned fdim, const esterr *ee)
 /* Suspect-region detector: look for regions whose claimed density
    (|val|/vol) is much smaller than the running peak density across
    all evaluated regions so far, on a region that is still a
-   nontrivial fraction of the root volume. Such regions have likely
-   fallen into fool's convergence because their rule sample points
-   missed the integrand's active support entirely; their error
-   estimate is unreliable. Inflate the error so the region stays on
-   the split heap. */
+   nontrivial fraction of the root volume. The sample points may have
+   missed the important part of the integrand in such a region, so its
+   error estimate is unreliable. Inflate the error so the region stays
+   on the split heap. */
 static void apply_suspect_check(region *R, size_t nR, unsigned fdim,
 				double *peak_density, double root_vol)
 {
@@ -1081,19 +1080,18 @@ static int rulecubature(rule *r, unsigned fdim,
      /* When robust is set, we apply a Cuba/Cuhre-style parent-child
         consistency check when splitting a region: if the sum of the
         children's rule estimates disagrees with the parent's prior
-        estimate, the children's errors are inflated accordingly. This
-        catches fool's-convergence at the parent level. parent_ee is a
-        scratch buffer of 2*fdim doubles per split pair (val, err). */
+        estimate, the children's errors are inflated accordingly.
+        parent_ee is a scratch buffer of 2*fdim doubles per split pair
+        (val, err). */
      double *parent_ee = NULL;
      size_t parent_ee_alloc = 0;
      /* When robust is set, we also track peak integrand density
         (max |val| / vol) across all evaluated regions and use it to
         detect "suspiciously empty" regions: any region whose density
         is far below the peak and whose volume is still a nontrivial
-        fraction of the root is untrustworthy (it likely fell into
-        fool's convergence because its sample points miss the active
-        support), and gets its error forcibly inflated to push it back
-        onto the split heap. */
+        fraction of the root is untrustworthy (its sample points may
+        miss the important part of the integrand), and gets its error
+        forcibly inflated to push it back onto the split heap. */
      double peak_density = 0;
      double root_vol = h->vol;
 

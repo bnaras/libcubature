@@ -31,6 +31,7 @@ original files have been kept.
 |---|---|---|
 | December 2016 | `Makefile` | Replaced by one that builds only `libcubature.a`. The original is in `Makefile.orig`. |
 | April 2025 and April 2026 | `hcubature.c` | If `_R_INTERFACE` is defined, an internal error calls `Rf_error` and does not end the process. |
+| December 2026 | `hcubature.c`, `pcubature.c`, `cubature.h` | The comments on the functions with `robust` in their names, which were added in April 2026, no longer promise too much. No comment of the original was changed. |
 
 `README.md`, `NEWS.md` and the directory `doc` are those of version 1.0.4.
 
