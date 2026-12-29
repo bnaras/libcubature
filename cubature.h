@@ -1,6 +1,7 @@
-/* This file was modified by Balasubramanian Narasimhan in April 2026 for the R
- * package cubature. The changes are listed in src/libcubature/MODIFICATIONS.md
- * in the source of that package. The original notice follows. */
+/* This file was modified by Balasubramanian Narasimhan in April 2026 and December
+ * 2026 for the R package cubature. The changes are listed in
+ * src/libcubature/MODIFICATIONS.md in the source of that package. The original
+ * notice follows. */
 
 /* Adaptive multidimensional integration of a vector of integrands.
  *
@@ -82,7 +83,10 @@ typedef enum {
 
      CUBATURE_SUCCESS         (0) - converged to the requested tolerance
      CUBATURE_FAILURE         (1) - internal error (e.g. allocation failure,
-                                    invalid parameters); val/err are unset
+                                    invalid parameters); val/err are unset.
+                                    Also if the integral or its error is NaN
+                                    or infinite; val/err then hold these
+                                    values
      CUBATURE_NOT_CONVERGED   (2) - the maxEval budget was exhausted before
                                     the requested tolerance was reached;
                                     val/err hold the best available estimate

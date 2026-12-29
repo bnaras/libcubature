@@ -1,6 +1,6 @@
-/* This file was modified by Balasubramanian Narasimhan in April 2026 for the R
- * package cubature. The changes are listed in MODIFICATIONS.md. The original
- * notice follows. */
+/* This file was modified by Balasubramanian Narasimhan in April 2026 and December
+ * 2026 for the R package cubature. The changes are listed in MODIFICATIONS.md.
+ * The original notice follows. */
 
 /* Adaptive multidimensional integration of a vector of integrands.
  *
@@ -356,6 +356,11 @@ int pcubature_v_buf(unsigned fdim, integrand_v f, void *fdata,
 	  unsigned mi;
 
 	  eval_integral(vc, m, fdim, dim, V, &mi, val, err, val1);
+	  /* a value that is not finite cannot become finite again, because the
+	     later rules contain the same points, and converged() can take it
+	     for convergence */
+	  for (i = 0; i < fdim; ++i)
+	       if (!isfinite(val[i])) goto done; /* FAILURE */
 	  if (converged(fdim, val, err, reqAbsError, reqRelError, norm)) {
 	       ret = SUCCESS;
 	       goto done;

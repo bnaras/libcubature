@@ -1,6 +1,6 @@
-/* This file was modified by Balasubramanian Narasimhan in April 2025 and April
- * 2026 for the R package cubature. The changes are listed in MODIFICATIONS.md.
- * The original notice follows. */
+/* This file was modified by Balasubramanian Narasimhan in April 2025, April 2026
+ * and December 2026 for the R package cubature. The changes are listed in
+ * MODIFICATIONS.md. The original notice follows. */
 
 /* Adaptive multidimensional integration of a vector of integrands.
  *
@@ -969,6 +969,19 @@ static int converged(unsigned fdim, const esterr *ee,
 #define VAL(j) ee[j].val
 #include "converged.h"
 
+/* converged() tests whether the error is greater than the tolerance. This is
+   false if the error is NaN, so it takes NaN for convergence. The totals also
+   cannot become finite again, because removing a region with an infinite value
+   gives Inf - Inf = NaN. So the main loop has to stop when a total is not
+   finite. Without a limit on the evaluations it would never end. */
+static int all_finite(unsigned fdim, const esterr *ee)
+{
+     unsigned j;
+     for (j = 0; j < fdim; ++j)
+	  if (!isfinite(ee[j].val) || !isfinite(ee[j].err)) return 0;
+     return 1;
+}
+
 /* Suspect-region detector: look for regions whose claimed density
    (|val|/vol) is much smaller than the running peak density across
    all evaluated regions so far, on a region that is still a
@@ -1074,7 +1087,8 @@ static int rulecubature(rule *r, unsigned fdim,
      numEval += r->num_points;
 
      while (numEval < maxEval || !maxEval) {
-	  if (converged(fdim, regions.ee, reqAbsError, reqRelError, norm))
+	  if (!all_finite(fdim, regions.ee)
+	      || converged(fdim, regions.ee, reqAbsError, reqRelError, norm))
 	       break;
 
 	  if (parallel) { /* maximize potential parallelism */
@@ -1236,8 +1250,9 @@ static int rulecubature(rule *r, unsigned fdim,
 	       ee[j].val = val[j];
 	       ee[j].err = err[j];
 	  }
-	  final_status = converged(fdim, ee, reqAbsError, reqRelError, norm)
-			 ? SUCCESS : NOT_CONVERGED;
+	  final_status = !all_finite(fdim, ee) ? FAILURE
+	       : converged(fdim, ee, reqAbsError, reqRelError, norm)
+	       ? SUCCESS : NOT_CONVERGED;
 	  /* printf("regions.nalloc = %d\n", regions.nalloc); */
 	  free(ee);
 	  free(parent_ee);

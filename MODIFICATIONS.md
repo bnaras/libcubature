@@ -4,7 +4,7 @@ The original is the cubature library, version 1.0.4 of November 2020, by
 Steven G. Johnson, <https://github.com/stevengj/cubature>.
 
 It was modified by Balasubramanian Narasimhan for the R package `cubature`
-between December 2016 and April 2026. The original author is not responsible
+between December 2016 and December 2026. The original author is not responsible
 for these changes. Please report problems with this version at
 <https://github.com/bnaras/cubature/issues>, not to the original author.
 
@@ -19,6 +19,7 @@ original files have been kept.
 | December 2016 | `clencurt.h` | Generated with `M = 16`. The original has `M = 19`. This limits the highest order of `pcubature`. |
 | April 2026 | `hcubature.c`, `pcubature.c`, `cubature.h` | New return code `CUBATURE_NOT_CONVERGED` (2) when `maxEval` is reached before the requested tolerance. The original returns 0. |
 | April 2026 | `hcubature.c`, `pcubature.c`, `cubature.h` | New functions `hcubature_robust`, `hcubature_v_robust`, `pcubature_robust` and `pcubature_v_robust`. |
+| December 2026 | `hcubature.c`, `pcubature.c`, `cubature.h` | The integration stops and returns `CUBATURE_FAILURE` (1) when the integral or its error is NaN or infinite. The original can return 0. |
 
 ## Other changes
 
