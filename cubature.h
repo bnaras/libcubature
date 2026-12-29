@@ -148,6 +148,22 @@ int hcubature_v_robust(unsigned fdim, integrand_v f, void *fdata,
 		       error_norm norm,
 		       double *val, double *err, int robust);
 
+/* as hcubature_robust / hcubature_v_robust, but every dimension i with
+   cut[i] != 0 is cut at its center before the first evaluation. The
+   integration then starts with 2^k regions if k dimensions are cut. Use
+   this if the integrand is discontinuous there. The error estimate may
+   not notice a discontinuity inside a region. cut can be NULL. */
+int hcubature_cut(unsigned fdim, integrand f, void *fdata,
+		  unsigned dim, const double *xmin, const double *xmax,
+		  size_t maxEval, double reqAbsError, double reqRelError,
+		  error_norm norm,
+		  double *val, double *err, int robust, const int *cut);
+int hcubature_v_cut(unsigned fdim, integrand_v f, void *fdata,
+		    unsigned dim, const double *xmin, const double *xmax,
+		    size_t maxEval, double reqAbsError, double reqRelError,
+		    error_norm norm,
+		    double *val, double *err, int robust, const int *cut);
+
 /* adaptive integration by increasing the degree of (tensor-product
    Clenshaw-Curtis) quadrature rules ("p-adaptive"), rather than
    subdividing the domain ("h-adaptive").  Possibly better for
