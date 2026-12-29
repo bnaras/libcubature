@@ -318,11 +318,17 @@ Integrals over infinite or semi-infinite intervals is possible by a
 best illustrated in one dimension.
 
 To compute an integral over a semi-infinite interval, you can perform
-the change of variables $x=a+\frac{t}{1-t}$:
+the change of variables $x=a+\frac{1-t}{t}$:
 
 ```math
-\int_a^\infty f(x) dx = \int_0^1 f \left( a + \frac{t}{1-t} \right) \frac{1}{(1-t)^2} dt
+\int_a^\infty f(x) dx = \int_0^1 f \left( a + \frac{1-t}{t} \right) \frac{1}{t^2} dt
 ```
+
+Here infinity is at $t=0$. This matters if f(x) decays slowly: numbers in
+double precision can be very close to 0, but not closer than about
+10⁻¹⁶ to 1. With infinity at $t=1$, as in $x=a+\frac{t}{1-t}$, a point $t$
+can be rounded to 1, so that the integrand is NaN or infinite, and no
+$x-a$ larger than about 10¹⁶ is possible.
 
 For an infinite interval, you can perform the change of variables
 $x=\frac{t}{1-t^2}$:
@@ -330,6 +336,9 @@ $x=\frac{t}{1-t^2}$:
 ```math
 \int_{-\infty}^\infty f(x) dx = \int_{-1}^1 f \left( \frac{t}{1-t^2} \right) \frac{1+t^2}{(1-t^2)^2} dt
 ```
+
+This one has infinity at $t=\pm 1$. If f(x) decays slowly, split the
+integral at a finite point into two semi-infinite ones instead.
 
 Note the [Jacobian](w:Jacobian_matrix "wikilink") factors multiplying
 *f*(⋅⋅⋅) in both integrals, and also that the limits of the *t*
@@ -347,10 +356,12 @@ faster than 1/x, then the integrand blows up at the endpoints but the
 integral is still finite (it is an integrable singularity), so the code
 will work (although it may take many function evaluations to converge).
 If your f(x) vanishes only as 1/x, then it is not [absolutely convergent](https://en.wikipedia.org/wiki/Absolute_convergence) and much more care is
-required even to define what you are trying to compute. (In any case,
-the h-adaptive quadrature/cubature rules currently employed in
-`cubature.c` do not evaluate the integrand at the endpoints, so you need
-not implement special handling for |t|=1.)
+required even to define what you are trying to compute. (The h-adaptive
+quadrature/cubature rules currently employed in `hcubature.c` do not
+evaluate the integrand at the endpoints, except that a point close to
+|t|=1 can be rounded to it, as described above. The p-adaptive rules in
+`pcubature.c` do evaluate the integrand at the endpoints, so there you
+need special handling for them.)
 
 Test program
 ------------
