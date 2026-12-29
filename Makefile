@@ -1,4 +1,6 @@
 # NOT PART OF cubature-1.0.2
+# Written by Balasubramanian Narasimhan in December 2016 for the R package
+# cubature. The original is in Makefile.orig.
 #
 #  Build the library.
 #

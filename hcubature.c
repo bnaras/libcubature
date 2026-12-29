@@ -1,3 +1,7 @@
+/* This file was modified by Balasubramanian Narasimhan in April 2025 and April
+ * 2026 for the R package cubature. The changes are listed in MODIFICATIONS.md.
+ * The original notice follows. */
+
 /* Adaptive multidimensional integration of a vector of integrands.
  *
  * Copyright (c) 2005-2013 Steven G. Johnson

@@ -1,4 +1,6 @@
 /* AUTOMATICALLY GENERATED -- DO NOT EDIT */
+/* Generated with M = 16 in place of the original M = 19 by Balasubramanian
+ * Narasimhan in December 2016 for the R package cubature. */
 
 static const int clencurt_M = 16;
 

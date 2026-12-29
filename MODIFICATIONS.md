@@ -1,0 +1,35 @@
+# This is a modified version of the cubature library
+
+The original is the cubature library, version 1.0.4 of November 2020, by
+Steven G. Johnson, <https://github.com/stevengj/cubature>.
+
+It was modified by Balasubramanian Narasimhan for the R package `cubature`
+between December 2016 and April 2026. The original author is not responsible
+for these changes. Please report problems with this version at
+<https://github.com/bnaras/cubature/issues>, not to the original author.
+
+Like the original, this version is distributed under the GNU General Public
+License, version 2 or later. See the file `COPYING.md`. All notices in the
+original files have been kept.
+
+## Changes that affect results
+
+| Date | Files | Change |
+|---|---|---|
+| December 2016 | `clencurt.h` | Generated with `M = 16`. The original has `M = 19`. This limits the highest order of `pcubature`. |
+| April 2026 | `hcubature.c`, `pcubature.c`, `cubature.h` | New return code `CUBATURE_NOT_CONVERGED` (2) when `maxEval` is reached before the requested tolerance. The original returns 0. |
+| April 2026 | `hcubature.c`, `pcubature.c`, `cubature.h` | New functions `hcubature_robust`, `hcubature_v_robust`, `pcubature_robust` and `pcubature_v_robust`. |
+
+## Other changes
+
+| Date | Files | Change |
+|---|---|---|
+| December 2016 | `Makefile` | Replaced by one that builds only `libcubature.a`. The original is in `Makefile.orig`. |
+| April 2025 and April 2026 | `hcubature.c` | If `_R_INTERFACE` is defined, an internal error calls `Rf_error` and does not end the process. |
+
+`README.md`, `NEWS.md` and the directory `doc` are those of version 1.0.4.
+
+The R package also contains a copy of `cubature.h` in `inst/include`.
+
+The complete history is at <https://github.com/bnaras/libcubature>, in the
+branch `R_pkg`. The branch `master` contains the original files.
