@@ -1078,10 +1078,27 @@ static int cubature(unsigned fdim, integrand_v f, void *fdata,
 	  return FAILURE;
      }
      h = make_hypercube_range(dim, xmin, xmax);
-     status = !h.data ? FAILURE
-	  : rulecubature(r, fdim, f, fdata, &h,
+     if (h.data) {
+	  /* Where xmin > xmax the half width is negative, but the rules
+	     assume positive ones: in one dimension the error estimate would
+	     be negative, which looks like convergence.  So integrate with
+	     the limits in increasing order, and change the sign of the
+	     result. */
+	  int negate = 0;
+	  for (i = 0; i < dim; ++i)
+	       if (h.data[i + dim] < 0) {
+		    h.data[i + dim] = -h.data[i + dim];
+		    negate = !negate;
+	       }
+	  h.vol = fabs(h.vol);
+	  status = rulecubature(r, fdim, f, fdata, &h,
 				maxEval, reqAbsError, reqRelError, norm,
 				val, err, parallel);
+	  if (negate && status == SUCCESS)
+	       for (i = 0; i < fdim; ++i) val[i] = -val[i];
+     }
+     else
+	  status = FAILURE;
      destroy_hypercube(&h);
      destroy_rule(r);
      return status;
