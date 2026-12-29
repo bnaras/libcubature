@@ -1,3 +1,7 @@
+/* This file was modified by Balasubramanian Narasimhan in December 2026 for the R
+ * package cubature. The changes are listed in MODIFICATIONS.md. The original
+ * notice follows. */
+
 /* Body of convergence test, shared between hcubature.c and
    pcubature.c.  We use an #include file because the two routines use
    somewhat different data structures, and define macros ERR(j) and
@@ -16,13 +20,14 @@
 	 case ERROR_PAIRED:
 	      for (j = 0; j+1 < fdim; j += 2) {
 		   double maxerr, serr, err, maxval, sval, val;
+		   double val0 = fabs(VAL(j)), val1 = fabs(VAL(j+1));
 		   /* scale to avoid overflow/underflow */
 		   maxerr = ERR(j) > ERR(j+1) ? ERR(j) : ERR(j+1);
-		   maxval = VAL(j) > VAL(j+1) ? VAL(j) : VAL(j+1);
+		   maxval = val0 > val1 ? val0 : val1;
 		   serr = maxerr > 0 ? 1/maxerr : 1;
 		   sval = maxval > 0 ? 1/maxval : 1;
 		   err = sqrt(SQR(ERR(j)*serr) + SQR(ERR(j+1)*serr)) * maxerr;
-		   val = sqrt(SQR(VAL(j)*sval) + SQR(VAL(j+1)*sval)) * maxval;
+		   val = sqrt(SQR(val0*sval) + SQR(val1*sval)) * maxval;
 		   if (err > reqAbsError && err > val*reqRelError)
 			return 0;
 	      }
