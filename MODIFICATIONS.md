@@ -25,6 +25,9 @@ original files have been kept.
 | December 2026 | `hcubature.c` | A lower limit above the upper limit is replaced by the limits in increasing order and a change of sign. The original is documented only for lower limits that are not above the upper ones. There, the error estimate of such an integral in one dimension is negative, so that the integration stops too early. |
 | December 2026 | `converged.h` | `ERROR_PAIRED` uses the absolute values of a pair for the relative tolerance. In the original, a pair of negative values never meets it. |
 | December 2026 | `pcubature.c` | A point that is beyond a limit because of rounding errors is moved to the limit. In the original, the integrand is evaluated there, for example at 1.2000000000000002 for the limits 1 and 1.2. |
+| December 2026 | `pcubature.c` | More than 20 dimensions return `CUBATURE_FAILURE`. The original first writes past the end of an array, and checks the dimensions later. The code is the same if a starting order is above that of the largest rule, or if the size of the memory for the first grid overflows. |
+| December 2026 | `hcubature.c`, `pcubature.c` | The size of the memory for the points and values, and the offsets in it, are computed as `size_t`. In the original they overflow, with one component from 27 dimensions on in `hcubature`, and values are written past the end. |
+| December 2026 | `hcubature.c`, `pcubature.c` | If the integration fails before there are results, the value is 0 and the error infinite, not only if there is no rule for the number of dimensions. |
 
 ## Other changes
 
