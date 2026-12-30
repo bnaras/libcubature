@@ -328,7 +328,7 @@ int pcubature_v_buf(unsigned fdim, integrand_v f, void *fdata,
 {
      int ret = FAILURE;
      double V = 1;
-     size_t numEval = 0, new_nbuf;
+     size_t numEval, new_nbuf;
      size_t max_points; /* the most points whose values can still be stored */
      size_t grids; /* how many first grids that would be */
      unsigned i;
@@ -365,6 +365,7 @@ int pcubature_v_buf(unsigned fdim, integrand_v f, void *fdata,
 
      new_nbuf = num_cacheval(m, dim, dim);
      max_points -= new_nbuf;
+     numEval = new_nbuf;
 
      if (max_nbuf < 1) max_nbuf = 1;
      if (new_nbuf > max_nbuf) new_nbuf = max_nbuf;
