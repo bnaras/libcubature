@@ -24,6 +24,7 @@ original files have been kept.
 | December 2026 | `hcubature.c`, `cubature.h` | New functions `hcubature_cut` and `hcubature_v_cut`, which cut the chosen dimensions at their center before the first evaluation. |
 | December 2026 | `hcubature.c` | A lower limit above the upper limit is replaced by the limits in increasing order and a change of sign. The original is documented only for lower limits that are not above the upper ones. There, the error estimate of such an integral in one dimension is negative, so that the integration stops too early. |
 | December 2026 | `converged.h` | `ERROR_PAIRED` uses the absolute values of a pair for the relative tolerance. In the original, a pair of negative values never meets it. |
+| December 2026 | `pcubature.c` | A point that is beyond a limit because of rounding errors is moved to the limit. In the original, the integrand is evaluated there, for example at 1.2000000000000002 for the limits 1 and 1.2. |
 
 ## Other changes
 

@@ -89,6 +89,15 @@ static void free_cachevals(valcache *v)
 
 /***************************************************************************/
 
+/* The outermost points are on the limits a and b.  With rounding errors,
+   the computed x can be beyond them, where the integrand need not be
+   defined.  The limits can be in either order. */
+static double keep_between(double x, double a, double b)
+{
+     double low = a < b ? a : b, high = a < b ? b : a;
+     return x < low ? low : (x > high ? high : x);
+}
+
 /* recursive loop over all cubature points for the given (m,mi) cache entry:
    add each point to the buffer buf, evaluating all at once whenever the
    buffer is full or when we are done */
@@ -123,12 +132,12 @@ static int compute_cacheval(const unsigned *m, unsigned mi,
 		    return FAILURE;
 	  }
 	  for (i = 0; i < nx; ++i) {
-	       p[id] = c + r * x[i];
+	       p[id] = keep_between(c + r * x[i], xmin[id], xmax[id]);
 	       if (compute_cacheval(m, mi, val, vali, fdim, f, fdata,
 				    dim, id + 1, p,
 				    xmin, xmax, buf, nbuf, ibuf))
 		    return FAILURE;
-	       p[id] = c - r * x[i];
+	       p[id] = keep_between(c - r * x[i], xmin[id], xmax[id]);
 	       if (compute_cacheval(m, mi, val, vali, fdim, f, fdata,
 				    dim, id + 1, p,
 				    xmin, xmax, buf, nbuf, ibuf))
