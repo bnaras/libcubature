@@ -1,3 +1,7 @@
+/* This file was modified by Balasubramanian Narasimhan in December 2026 for the R
+ * package cubature. The changes are listed in MODIFICATIONS.md. The original
+ * notice follows. */
+
 /*
  * Copyright (c) 2005-2013 Steven G. Johnson
  *
@@ -111,7 +115,7 @@ void clencurt_weights(int n, long double *w)
      long double scale = 1.0 / n;
      
      p = fftwl_plan_r2r_1d(n+1, w, w, FFTW_REDFT00, FFTW_ESTIMATE);
-     for (j = 0; j <= n; ++j) w[j] = scale / (1 - 4*j*j);
+     for (j = 0; j <= n; ++j) w[j] = scale / (1 - 4.0L*j*j); /* 4*j*j can exceed INT_MAX */
      fftwl_execute(p);
      w[0] *= 0.5;
      fftwl_destroy_plan(p);
