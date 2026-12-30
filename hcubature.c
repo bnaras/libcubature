@@ -224,6 +224,7 @@ static void destroy_region(region *R)
      R->ee = 0;
 }
 
+/* If this fails, there is no R2, and R still has to be destroyed. */
 static int cut_region(region *R, region *R2)
 {
      unsigned d = R->splitDim, dim = R->h.dim;
@@ -235,7 +236,11 @@ static int cut_region(region *R, region *R2)
      R->h.data[d] -= R->h.data[d + dim];
      R2->h.data[d] += R->h.data[d + dim];
      R2->ee = (esterr *) malloc(sizeof(esterr) * R2->fdim);
-     return R2->ee == NULL;
+     if (!R2->ee) {
+	  destroy_hypercube(&R2->h);
+	  return FAILURE;
+     }
+     return SUCCESS;
 }
 
 struct rule_s; /* forward declaration */
@@ -851,16 +856,21 @@ typedef struct {
      double *drift; /* bound on the rounding error of each total error */
 } heap;
 
-static void heap_resize(heap *h, size_t nalloc)
+/* If this fails, the heap is as before. */
+static int heap_resize(heap *h, size_t nalloc)
 {
-     h->nalloc = nalloc;
-     if (nalloc)
-         h->items = (heap_item *) realloc(h->items, sizeof(heap_item)*nalloc);
+     if (nalloc) {
+	 heap_item *items = (heap_item *) realloc(h->items, sizeof(heap_item)*nalloc);
+	 if (!items) return FAILURE;
+	 h->items = items;
+     }
      else {
          /* BSD realloc does not free for a zero-sized reallocation */
          free(h->items);
          h->items = NULL;
      }
+     h->nalloc = nalloc;
+     return SUCCESS;
 }
 
 static heap heap_alloc(size_t nalloc, unsigned fdim)
@@ -881,9 +891,11 @@ static heap heap_alloc(size_t nalloc, unsigned fdim)
      return h;
 }
 
-/* note that heap_free does not deallocate anything referenced by the items */
+/* also destroys the regions that are still in the heap */
 static void heap_free(heap *h)
 {
+     size_t i;
+     for (i = 0; i < h->n; ++i) destroy_region(&h->items[i]);
      h->n = 0;
      heap_resize(h, 0);
      h->fdim = 0;
@@ -921,16 +933,13 @@ static int heap_push(heap *h, heap_item hi)
      int insert;
      unsigned i, fdim = h->fdim;
 
+     if (h->n == h->nalloc && heap_resize(h, (h->n + 1) * 2)) return FAILURE;
      for (i = 0; i < fdim; ++i) {
 	  h->ee[i].val += hi.ee[i].val;
 	  h->ee[i].err += hi.ee[i].err;
 	  h->drift[i] += DBL_EPSILON * fabs(h->ee[i].err);
      }
-     insert = h->n;
-     if (++(h->n) > h->nalloc) {
-	  heap_resize(h, h->n * 2);
-	  if (!h->items) return FAILURE;
-     }
+     insert = h->n++;
 
      while (insert) {
 	  int parent = (insert - 1) / 2;
@@ -943,11 +952,17 @@ static int heap_push(heap *h, heap_item hi)
      return SUCCESS;
 }
 
-static int heap_push_many(heap *h, size_t ni, heap_item *hi)
+/* Moves all *ni items to the heap, so *ni is 0 afterwards. If there is not
+   enough memory, it destroys those for which there is no room. */
+static int heap_push_many(heap *h, size_t *ni, heap_item *hi)
 {
-     size_t i;
-     for (i = 0; i < ni; ++i)
-	  if (heap_push(h, hi[i])) return FAILURE;
+     size_t i, n = *ni;
+     *ni = 0;
+     for (i = 0; i < n; ++i)
+	  if (heap_push(h, hi[i])) {
+	       for (; i < n; ++i) destroy_region(&hi[i]);
+	       return FAILURE;
+	  }
      return SUCCESS;
 }
 
@@ -959,10 +974,10 @@ static heap_item heap_pop(heap *h)
      if (!(h->n)) {
 #ifdef _R_INTERFACE
        /* Parenthesized to silence the Rcpp Rf_error-scanner warning
-          (RcppCore/Rcpp#1247). This is a catastrophic-corruption
-          error path inside pure C heap code with no C++ objects on
-          the stack, so the longjmp semantics of Rf_error are safe
-          here and Rcpp::stop is not applicable. */
+          (RcppCore/Rcpp#1247). rulecubature never pops from an empty
+          heap, so this is not reached. If it were, Rf_error would jump
+          over the callers, also those in C++, and the memory of this
+          integration would not be freed. */
        (Rf_error)("hcubature.c: attempted to pop an empty heap\n");
 #else
 	  fprintf(stderr, "attempted to pop an empty heap\n");
@@ -1081,8 +1096,9 @@ static int rulecubature(rule *r, unsigned fdim,
 {
      size_t numEval = 0;
      heap regions;
-     unsigned i, j, nstart = 1; /* nstart: number of initial regions */
+     unsigned i, j;
      region *R = NULL; /* array of regions to evaluate */
+     size_t nR = 0; /* how many there are; all others are in the heap */
      size_t nR_alloc = 0;
      esterr *ee = NULL;
      /* When robust is set, we apply a Cuba/Cuhre-style parent-child
@@ -1123,20 +1139,22 @@ static int rulecubature(rule *r, unsigned fdim,
      R = (region *) malloc(sizeof(region) * nR_alloc);
      if (!R) goto bad;
      R[0] = make_region(h, fdim);
+     nR = 1;
      if (!R[0].ee) goto bad;
      for (i = 0; cut && i < h->dim; ++i)
 	  if (cut[i]) {
-	       for (j = 0; j < nstart; ++j) {
+	       unsigned n = nR;
+	       for (j = 0; j < n; ++j) {
 		    R[j].splitDim = i;
-		    if (cut_region(R+j, R+nstart+j)) goto bad;
+		    if (cut_region(R+j, R+nR)) goto bad;
+		    ++nR;
 	       }
-	       nstart *= 2;
 	  }
-     if (eval_regions(nstart, R, f, fdata, r)) goto bad;
+     if (eval_regions(nR, R, f, fdata, r)) goto bad;
      if (robust)
-	  apply_suspect_check(R, nstart, fdim, &peak_density, root_vol);
-     if (heap_push_many(&regions, nstart, R)) goto bad;
-     numEval += (size_t) r->num_points * nstart;
+	  apply_suspect_check(R, nR, fdim, &peak_density, root_vol);
+     numEval += r->num_points * nR;
+     if (heap_push_many(&regions, &nR, R)) goto bad;
 
      while (numEval < maxEval || !maxEval) {
 	  if (!all_finite(fdim, regions.ee)) break;
@@ -1175,22 +1193,25 @@ static int rulecubature(rule *r, unsigned fdim,
 		  out of N is only O(K log N), much better than the
 		  O(N) cost of the Bull and Freeman algorithm if K <<
 		  N, and it is also much simpler.] */
-	       size_t nR = 0;
 	       for (j = 0; j < fdim; ++j) ee[j] = regions.ee[j];
 	       do {
 		    if (nR + 2 > nR_alloc) {
+			 region *larger;
 			 nR_alloc = (nR + 2) * 2;
-			 R = (region *) realloc(R, nR_alloc * sizeof(region));
-			 if (!R) goto bad;
+			 larger = (region *) realloc(R, nR_alloc * sizeof(region));
+			 if (!larger) goto bad;
+			 R = larger;
 		    }
 		    if (robust) {
 			 /* grow parent_ee in lockstep: one slot of 2*fdim
 			    doubles (val, err) per split pair */
 			 if ((nR/2 + 1) * 2 * fdim > parent_ee_alloc) {
+			      double *larger;
 			      parent_ee_alloc = nR_alloc * fdim;
-			      parent_ee = (double *) realloc(parent_ee,
+			      larger = (double *) realloc(parent_ee,
 				   sizeof(double) * parent_ee_alloc);
-			      if (!parent_ee) goto bad;
+			      if (!larger) goto bad;
+			      parent_ee = larger;
 			 }
 		    }
 		    R[nR] = heap_pop(&regions);
@@ -1205,7 +1226,10 @@ static int rulecubature(rule *r, unsigned fdim,
 			 }
 		    }
 		    for (j = 0; j < fdim; ++j) ee[j].err -= R[nR].ee[j].err;
-		    if (cut_region(R+nR, R+nR+1)) goto bad;
+		    if (cut_region(R+nR, R+nR+1)) {
+			 ++nR; /* the one that could not be cut */
+			 goto bad;
+		    }
 		    numEval += r->num_points * 2;
 		    nR += 2;
 		    if (converged(fdim, ee, reqAbsError, reqRelError, norm))
@@ -1239,19 +1263,18 @@ static int rulecubature(rule *r, unsigned fdim,
 		    }
 		    apply_suspect_check(R, nR, fdim, &peak_density, root_vol);
 	       }
-	       if (heap_push_many(&regions, nR, R)) goto bad;
+	       if (heap_push_many(&regions, &nR, R)) goto bad;
 	  }
 	  else { /* minimize number of function evaluations */
 	       if (robust) {
-		    /* ensure parent_ee has one slot (2*fdim doubles) */
-		    if (parent_ee_alloc < 2 * fdim) {
-			 parent_ee_alloc = 2 * fdim;
-			 parent_ee = (double *) realloc(parent_ee,
-			      sizeof(double) * parent_ee_alloc);
+		    /* ensure parent_ee has its only slot (2*fdim doubles) */
+		    if (!parent_ee) {
+			 parent_ee = (double *) malloc(sizeof(double) * 2*fdim);
 			 if (!parent_ee) goto bad;
 		    }
 	       }
 	       R[0] = heap_pop(&regions); /* get worst region */
+	       nR = 1;
 	       if (robust) {
 		    /* snapshot parent val/err before cut_region clobbers */
 		    for (j = 0; j < fdim; ++j) {
@@ -1259,9 +1282,9 @@ static int rulecubature(rule *r, unsigned fdim,
 			 parent_ee[2*j + 1] = R[0].ee[j].err;
 		    }
 	       }
-	       if (cut_region(R, R+1)
-		   || eval_regions(2, R, f, fdata, r))
-		    goto bad;
+	       if (cut_region(R, R+1)) goto bad;
+	       nR = 2;
+	       if (eval_regions(2, R, f, fdata, r)) goto bad;
 	       if (robust) {
 		    /* Parent-child consistency check (see parallel branch) */
 		    for (j = 0; j < fdim; ++j) {
@@ -1281,7 +1304,7 @@ static int rulecubature(rule *r, unsigned fdim,
 		    R[1].errmax = errMax(fdim, R[1].ee);
 		    apply_suspect_check(R, 2, fdim, &peak_density, root_vol);
 	       }
-	       if (heap_push_many(&regions, 2, R)) goto bad;
+	       if (heap_push_many(&regions, &nR, R)) goto bad;
 	       numEval += r->num_points * 2;
 	  }
      }
@@ -1293,7 +1316,6 @@ static int rulecubature(rule *r, unsigned fdim,
 	       val[j] += regions.items[i].ee[j].val;
 	       err[j] += regions.items[i].ee[j].err;
 	  }
-	  destroy_region(&regions.items[i]);
      }
 
      /* Did we exit the main loop because we hit the convergence check
@@ -1321,6 +1343,7 @@ bad:
      free(ee);
      free(parent_ee);
      heap_free(&regions);
+     for (i = 0; i < nR; ++i) destroy_region(&R[i]);
      free(R);
      return FAILURE;
 }
