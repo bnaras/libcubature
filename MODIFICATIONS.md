@@ -28,6 +28,7 @@ original files have been kept.
 | December 2026 | `pcubature.c` | More than 20 dimensions return `CUBATURE_FAILURE`. The original first writes past the end of an array, and checks the dimensions later. The code is the same if a starting order is above that of the largest rule. |
 | December 2026 | `hcubature.c`, `pcubature.c` | The integration stops and returns `CUBATURE_FAILURE` if it would have to store more than 2^32 - 1 coordinates and values (`hcubature`) or values (`pcubature`), 34 GB. With one component, this is from 27 dimensions on in `hcubature`. In the original, their number overflows there, and values are written past the end. |
 | December 2026 | `hcubature.c`, `pcubature.c` | If the integration fails before there are results, the value is 0 and the error infinite, not only if there is no rule for the number of dimensions. |
+| December 2026 | `pcubature.c` | The points of the first grid count for `maxEval`. The original leaves them out, so it can go on once more although `maxEval` is reached. |
 
 ## Other changes
 
