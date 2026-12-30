@@ -31,6 +31,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <math.h>
+#include <limits.h>
 #include <stdint.h>
 
 #include "cubature.h"
@@ -49,6 +50,11 @@
 
 /* no point in supporting very high dimensional integrals here */
 #define MAXDIM (20U)
+
+/* The most values of the integrand that are stored, 34 GB with 64-bit
+   addresses.  Their number is unsigned, so it cannot overflow. */
+#define MAX_DOUBLES (SIZE_MAX / sizeof(double) < UINT_MAX \
+		     ? SIZE_MAX / sizeof(double) : UINT_MAX)
 
 /***************************************************************************/
 /* For adaptive cubature, thanks to the nesting of the C-C rules, we
@@ -198,7 +204,7 @@ static int add_cacheval(valcache *vc,
    entry c, accumulating in val, for the given m[] except with m[md]
    -> m[md] - 1 if md < dim, using the cached values (cm,cmi,cval).  id is the
    current loop dimension (from 0 to dim-1). */
-static size_t eval(const unsigned *cm, unsigned cmi, double *cval,
+static unsigned eval(const unsigned *cm, unsigned cmi, double *cval,
 		 const unsigned *m, unsigned md,
 		 unsigned fdim, unsigned dim, unsigned id,
 		 double weight, double *val)
@@ -320,7 +326,9 @@ int pcubature_v_buf(unsigned fdim, integrand_v f, void *fdata,
 {
      int ret = FAILURE;
      double V = 1;
-     size_t numEval = 0, new_nbuf, max_points;
+     size_t numEval = 0, new_nbuf;
+     size_t max_points; /* the most points whose values can still be stored */
+     size_t grids; /* how many first grids that would be */
      unsigned i;
      valcache vc = {0, NULL};
      double *val1 = NULL;
@@ -342,20 +350,19 @@ int pcubature_v_buf(unsigned fdim, integrand_v f, void *fdata,
           return SUCCESS;
      }
 
-     /* There are no rules with m[i] > clencurt_M.  Also refuse a first
-	grid if the number of bytes for its values overflows.  All later
-	entries of the cache have fewer values than the grids before. */
-     max_points = SIZE_MAX / sizeof(double) / fdim;
+     /* The number of points of the first grid can overflow, so divide. */
+     grids = max_points = MAX_DOUBLES / fdim;
      for (i = 0; i < dim; ++i) {
-	  if (m[i] > clencurt_M) return FAILURE;
-	  max_points /= (1U << (m[i] + 1)) + 1;
+	  if (m[i] > clencurt_M) return FAILURE; /* there is no such rule */
+	  grids /= (1U << (m[i] + 1)) + 1;
      }
-     if (max_points == 0) return FAILURE;
+     if (grids == 0) return FAILURE;
 
      for (i = 0; i < dim; ++i)
 	  V *= (xmax[i] - xmin[i]) * 0.5; /* scale factor for C-C volume */
 
      new_nbuf = num_cacheval(m, dim, dim);
+     max_points -= new_nbuf;
 
      if (max_nbuf < 1) max_nbuf = 1;
      if (new_nbuf > max_nbuf) new_nbuf = max_nbuf;
@@ -395,6 +402,8 @@ int pcubature_v_buf(unsigned fdim, integrand_v f, void *fdata,
 	  if (m[mi] > clencurt_M) goto done; /* FAILURE */
 
 	  new_nbuf = num_cacheval(m, mi, dim);
+	  if (new_nbuf > max_points) goto done; /* FAILURE */
+	  max_points -= new_nbuf;
 	  if (new_nbuf > *nbuf && *nbuf < max_nbuf) {
 	       *nbuf = new_nbuf;
 	       if (*nbuf > max_nbuf) *nbuf = max_nbuf;

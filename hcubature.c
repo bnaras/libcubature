@@ -125,6 +125,11 @@
 #define FAILURE        1
 #define NOT_CONVERGED  2
 
+/* The most coordinates and values that are stored, 34 GB with 64-bit
+   addresses.  Their number is unsigned, so it cannot overflow. */
+#define MAX_DOUBLES (SIZE_MAX / sizeof(double) < UINT_MAX \
+		     ? SIZE_MAX / sizeof(double) : UINT_MAX)
+
 /***************************************************************************/
 /* Basic datatypes */
 
@@ -263,9 +268,6 @@ static void destroy_rule(rule *r)
 static int alloc_rule_pts(rule *r, unsigned num_regions)
 {
      if (num_regions > r->num_regions) {
-	  size_t max_regions = SIZE_MAX / sizeof(double)
-	       / (r->dim + r->fdim) / r->num_points;
-	  size_t num_points; /* in all regions, can be above UINT_MAX */
 	  free(r->pts);
 	  r->pts = r->vals = NULL;
 	  r->num_regions = 0;
@@ -273,12 +275,13 @@ static int alloc_rule_pts(rule *r, unsigned num_regions)
 			       repeatedly calling alloc_rule_pts with
 			       growing num_regions only needs
 			       a logarithmic number of allocations */
-	  if (num_regions > max_regions) return FAILURE;
-	  num_points = (size_t) num_regions * r->num_points;
+	  if (num_regions > MAX_DOUBLES / (r->dim + r->fdim) / r->num_points)
+	       return FAILURE;
 	  r->pts = (double *) malloc(sizeof(double) *
-				     (num_points * (r->dim + r->fdim)));
-	  if (!r->pts) return FAILURE;
-	  r->vals = r->pts + num_points * r->dim;
+				     (num_regions
+				      * r->num_points * (r->dim + r->fdim)));
+	  if (r->fdim + r->dim > 0 && !r->pts) return FAILURE;
+	  r->vals = r->pts + num_regions * r->num_points * r->dim;
 	  r->num_regions = num_regions;
      }
      return SUCCESS;
@@ -543,7 +546,7 @@ static int rule75genzmalik_evalError(rule *r_, unsigned fdim, integrand_v f, voi
 
      for (j = 0; j < fdim; ++j) {
 	  const double *v = vals + j;
-#         define VALS(i) v[(size_t) fdim*(i)]
+#         define VALS(i) v[fdim*(i)]
 	  for (iR = 0; iR < nR; ++iR) {
 	       double result, res5th;
 	       double val0, sum2=0, sum3=0, sum4=0, sum5=0;
@@ -603,7 +606,7 @@ static int rule75genzmalik_evalError(rule *r_, unsigned fdim, integrand_v f, voi
 		    R[iR].ee[j].err = fabs(res5th - result);
 	       }
 
-	       v += (size_t) r_->num_points * fdim;
+	       v += r_->num_points * fdim;
 	  }
 #         undef VALS
      }
