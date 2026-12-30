@@ -36,6 +36,7 @@ original files have been kept.
 |---|---|---|
 | December 2016 to December 2026 | `Makefile` | Was replaced by one that builds only `libcubature.a`. Since December 2026, it is the original again. The R package does not use it. |
 | April 2025 and April 2026 | `hcubature.c` | If `_R_INTERFACE` is defined, an internal error calls `Rf_error` and does not end the process. |
+| December 2026 | `hcubature.c`, `pcubature.c` | All memory is freed if the integrand returns a value other than 0, or if there is not enough memory. In the original, `hcubature` keeps the memory of all regions then. `pcubature` checks one more request for memory, where the original writes to address 0. |
 | December 2026 | `hcubature.c`, `pcubature.c`, `cubature.h` | The comments on the functions with `robust` in their names, which were added in April 2026, no longer promise too much. No comment of the original was changed. |
 
 `README.md`, `NEWS.md` and the directory `doc` are those of version 1.0.4.
