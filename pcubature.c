@@ -205,20 +205,25 @@ static int add_cacheval(valcache *vc,
 /* recursive loop to evaluate the integral contribution from the cache
    entry c, accumulating in val, for the given m[] except with m[md]
    -> m[md] - 1 if md < dim, using the cached values (cm,cmi,cval).  id is the
-   current loop dimension (from 0 to dim-1). */
+   current loop dimension (from 0 to dim-1).  If absolute != 0, use the
+   absolute values of the integrand. */
 static unsigned eval(const unsigned *cm, unsigned cmi, double *cval,
 		 const unsigned *m, unsigned md,
 		 unsigned fdim, unsigned dim, unsigned id,
-		 double weight, double *val)
+		 double weight, double *val, int absolute)
 {
      size_t voff = 0; /* amount caller should offset cval array afterwards */
      if (id == dim) {
 	  unsigned i;
-	  for (i = 0; i < fdim; ++i) val[i] += cval[i] * weight;
+	  if (absolute)
+	       for (i = 0; i < fdim; ++i) val[i] += fabs(cval[i]) * weight;
+	  else
+	       for (i = 0; i < fdim; ++i) val[i] += cval[i] * weight;
 	  voff = fdim;
      }
      else if (m[id] == 0 && id == md) /* using trivial rule for this dim */ {
-	  voff = eval(cm, cmi, cval, m, md, fdim, dim, id+1, weight*2, val);
+	  voff = eval(cm, cmi, cval, m, md, fdim, dim, id+1, weight*2, val,
+		      absolute);
 	  voff += fdim * (1 << cm[id]) * 2
 	       * num_cacheval(cm + id+1, cmi - (id+1), dim - (id+1));
      }
@@ -233,14 +238,14 @@ static unsigned eval(const unsigned *cm, unsigned cmi, double *cval,
 
 	  if (id != cmi) {
 	       voff = eval(cm, cmi, cval, m, md, fdim, dim, id + 1,
-			   weight * w[0], val);
+			   weight * w[0], val, absolute);
 	       ++w;
 	  }
 	  for (i = 0; i < nx; ++i) {
 	       voff += eval(cm, cmi, cval + voff, m, md, fdim, dim, id + 1,
-			    weight * w[i], val);
+			    weight * w[i], val, absolute);
 	       voff += eval(cm, cmi, cval + voff, m, md, fdim, dim, id + 1,
-			    weight * w[i], val);
+			    weight * w[i], val, absolute);
 	  }
 
 	  voff += (cnx - nx) * fdim * 2
@@ -250,10 +255,10 @@ static unsigned eval(const unsigned *cm, unsigned cmi, double *cval,
 }
 
 /* loop over all cache entries that contribute to the integral,
-   (with m[md] decremented by 1) */
+   (with m[md] decremented by 1), or to that of the absolute values */
 static void evals(valcache vc, const unsigned *m, unsigned md,
-		  unsigned fdim, unsigned dim, 
-		  double V, double *val)
+		  unsigned fdim, unsigned dim,
+		  double V, double *val, int absolute)
 {
      size_t i;
 
@@ -262,7 +267,7 @@ static void evals(valcache vc, const unsigned *m, unsigned md,
 	  if (vc.c[i].mi >= dim ||
 	      vc.c[i].m[vc.c[i].mi] + (vc.c[i].mi == md) <= m[vc.c[i].mi])
 	       eval(vc.c[i].m, vc.c[i].mi, vc.c[i].val,
-		    m, md, fdim, dim, 0, V, val);
+		    m, md, fdim, dim, 0, V, val, absolute);
      }
 }
 
@@ -276,7 +281,7 @@ static void eval_integral(valcache vc, const unsigned *m,
      double maxerr = 0;
      unsigned i, j;
      
-     evals(vc, m, dim, fdim, dim, V, val);
+     evals(vc, m, dim, fdim, dim, V, val, 0);
 
      /* error estimates along each dimension by comparing val with
 	lower-order rule in that dimension; overall (conservative)
@@ -285,7 +290,7 @@ static void eval_integral(valcache vc, const unsigned *m,
      *mi = 0;
      for (i = 0; i < dim; ++i) {
 	  double emax = 0;
-	  evals(vc, m, i, fdim, dim, V, val1);
+	  evals(vc, m, i, fdim, dim, V, val1, 0);
 	  for (j = 0; j < fdim; ++j) {
 	       double e = fabs(val[j] - val1[j]);
 	       if (e > emax) emax = e;
@@ -301,8 +306,11 @@ static void eval_integral(valcache vc, const unsigned *m,
 
 /***************************************************************************/
 
+#include "abserrors.h"
+
 static int converged(unsigned fdim, const double *vals, const double *errs,
-		     double reqAbsError, double reqRelError, error_norm norm)
+		     double reqAbsError, double reqRelError, error_norm norm,
+		     const double *absErrors)
 #define ERR(j) errs[j]
 #define VAL(j) vals[j]
 #include "converged.h"
@@ -315,16 +323,18 @@ static int converged(unsigned fdim, const double *vals, const double *errs,
 
    Also allows the caller to specify an array m[dim] of starting degrees
    for the rule, which upon return will hold the final degrees.  The
-   number of points in each dimension i is 2^(m[i]+1) + 1. */
-   
-int pcubature_v_buf(unsigned fdim, integrand_v f, void *fdata,
-		    unsigned dim, const double *xmin, const double *xmax,
-		    size_t maxEval,
-		    double reqAbsError, double reqRelError,
-		    error_norm norm,
-		    unsigned *m,
-		    double **buf, size_t *nbuf, size_t max_nbuf,
-		    double *val, double *err)
+   number of points in each dimension i is 2^(m[i]+1) + 1.
+
+   size can be NULL, see pcubature_size in cubature.h. */
+
+static int pcubature_buf(unsigned fdim, integrand_v f, void *fdata,
+			 unsigned dim, const double *xmin, const double *xmax,
+			 size_t maxEval,
+			 double reqAbsError, double reqRelError,
+			 error_norm norm,
+			 unsigned *m,
+			 double **buf, size_t *nbuf, size_t max_nbuf,
+			 double *val, double *err, const double *size)
 {
      int ret = FAILURE;
      double V = 1;
@@ -334,6 +344,7 @@ int pcubature_v_buf(unsigned fdim, integrand_v f, void *fdata,
      unsigned i;
      valcache vc = {0, NULL};
      double *val1 = NULL;
+     double *absErrors = NULL; /* only if they follow the size */
 
      if (fdim <= 1) norm = ERROR_INDIVIDUAL; /* norm is irrelevant */
      if (norm < 0 || norm > ERROR_LINF) return FAILURE; /* invalid norm */
@@ -383,6 +394,10 @@ int pcubature_v_buf(unsigned fdim, integrand_v f, void *fdata,
 
      val1 = (double *) malloc(sizeof(double) * fdim);
      if (!val1) goto done; /* FAILURE */
+     if (size) {
+	  absErrors = (double *) malloc(sizeof(double) * fdim);
+	  if (!absErrors) goto done; /* FAILURE */
+     }
 
      while (1) {
 	  unsigned mi;
@@ -393,7 +408,14 @@ int pcubature_v_buf(unsigned fdim, integrand_v f, void *fdata,
 	     for convergence */
 	  for (i = 0; i < fdim; ++i)
 	       if (!isfinite(val[i])) goto done; /* FAILURE */
-	  if (converged(fdim, val, err, reqAbsError, reqRelError, norm)) {
+	  if (size) {
+	       /* first the integrals of the absolute values */
+	       evals(vc, m, dim, fdim, dim, fabs(V), absErrors, 1);
+	       set_abs_errors(fdim, reqAbsError, reqRelError,
+			      size, absErrors, absErrors);
+	  }
+	  if (converged(fdim, val, err, reqAbsError, reqRelError, norm,
+			absErrors)) {
 	       ret = SUCCESS;
 	       goto done;
 	  }
@@ -424,8 +446,23 @@ int pcubature_v_buf(unsigned fdim, integrand_v f, void *fdata,
 
 done:
      free(val1);
+     free(absErrors);
      free_cachevals(&vc);
      return ret;
+}
+
+int pcubature_v_buf(unsigned fdim, integrand_v f, void *fdata,
+		    unsigned dim, const double *xmin, const double *xmax,
+		    size_t maxEval,
+		    double reqAbsError, double reqRelError,
+		    error_norm norm,
+		    unsigned *m,
+		    double **buf, size_t *nbuf, size_t max_nbuf,
+		    double *val, double *err)
+{
+     return pcubature_buf(fdim, f, fdata, dim, xmin, xmax,
+			  maxEval, reqAbsError, reqRelError, norm,
+			  m, buf, nbuf, max_nbuf, val, err, /*size=*/NULL);
 }
 
 /***************************************************************************/
@@ -464,6 +501,17 @@ int pcubature_v_robust(unsigned fdim, integrand_v f, void *fdata,
 		       error_norm norm,
 		       double *val, double *err, int robust)
 {
+     return pcubature_v_size(fdim, f, fdata, dim, xmin, xmax,
+			     maxEval, reqAbsError, reqRelError, norm,
+			     val, err, robust, /*size=*/NULL);
+}
+
+int pcubature_v_size(unsigned fdim, integrand_v f, void *fdata,
+		     unsigned dim, const double *xmin, const double *xmax,
+		     size_t maxEval, double reqAbsError, double reqRelError,
+		     error_norm norm,
+		     double *val, double *err, int robust, const double *size)
+{
      int ret;
      size_t nbuf = 0;
      unsigned m[MAXDIM];
@@ -471,9 +519,9 @@ int pcubature_v_robust(unsigned fdim, integrand_v f, void *fdata,
      unsigned m0 = (robust > 0) ? (unsigned)robust : 0;
      double *buf = NULL;
      for (i = 0; i < MAXDIM; ++i) m[i] = m0; /* dim may be above MAXDIM */
-     ret = pcubature_v_buf(fdim, f, fdata, dim, xmin, xmax,
-				  maxEval, reqAbsError, reqRelError, norm,
-				  m, &buf, &nbuf, DEFAULT_MAX_NBUF, val, err);
+     ret = pcubature_buf(fdim, f, fdata, dim, xmin, xmax,
+			 maxEval, reqAbsError, reqRelError, norm,
+			 m, &buf, &nbuf, DEFAULT_MAX_NBUF, val, err, size);
      free(buf);
      return ret;
 }
@@ -509,6 +557,17 @@ int pcubature_robust(unsigned fdim, integrand f, void *fdata,
 		     error_norm norm,
 		     double *val, double *err, int robust)
 {
+     return pcubature_size(fdim, f, fdata, dim, xmin, xmax,
+			   maxEval, reqAbsError, reqRelError, norm,
+			   val, err, robust, /*size=*/NULL);
+}
+
+int pcubature_size(unsigned fdim, integrand f, void *fdata,
+		   unsigned dim, const double *xmin, const double *xmax,
+		   size_t maxEval, double reqAbsError, double reqRelError,
+		   error_norm norm,
+		   double *val, double *err, int robust, const double *size)
+{
      int ret;
      size_t nbuf = 0;
      unsigned m[MAXDIM];
@@ -519,11 +578,11 @@ int pcubature_robust(unsigned fdim, integrand f, void *fdata,
 
      d.f = f; d.fdata = fdata;
      for (i = 0; i < MAXDIM; ++i) m[i] = m0; /* dim may be above MAXDIM */
-     ret = pcubature_v_buf(
+     ret = pcubature_buf(
 	  fdim, fv, &d, dim, xmin, xmax,
 	  maxEval, reqAbsError, reqRelError, norm,
 	  m, &buf, &nbuf, 16,
-	  val, err);
+	  val, err, size);
      free(buf);
      return ret;
 }

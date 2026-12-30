@@ -854,6 +854,7 @@ typedef struct {
      unsigned fdim;
      esterr *ee; /* array of length fdim of the total integrand & error */
      double *drift; /* bound on the rounding error of each total error */
+     double *l1; /* totals of |val|, an estimate of the integral of |f| */
 } heap;
 
 /* If this fails, the heap is as before. */
@@ -883,9 +884,10 @@ static heap heap_alloc(size_t nalloc, unsigned fdim)
      h.fdim = fdim;
      h.ee = (esterr *) malloc(sizeof(esterr) * fdim);
      h.drift = (double *) malloc(sizeof(double) * fdim);
-     if (h.ee && h.drift) {
+     h.l1 = (double *) malloc(sizeof(double) * fdim);
+     if (h.ee && h.drift && h.l1) {
 	  for (i = 0; i < fdim; ++i)
-	       h.ee[i].val = h.ee[i].err = h.drift[i] = 0;
+	       h.ee[i].val = h.ee[i].err = h.drift[i] = h.l1[i] = 0;
 	  heap_resize(&h, nalloc); /* otherwise items is NULL */
      }
      return h;
@@ -901,6 +903,7 @@ static void heap_free(heap *h)
      h->fdim = 0;
      free(h->ee);
      free(h->drift);
+     free(h->l1);
 }
 
 /* The totals are updated by adding and subtracting. If a region with a huge
@@ -911,11 +914,13 @@ static void heap_sum_again(heap *h)
 {
      size_t i;
      unsigned j;
-     for (j = 0; j < h->fdim; ++j) h->ee[j].val = h->ee[j].err = 0;
+     for (j = 0; j < h->fdim; ++j)
+	  h->ee[j].val = h->ee[j].err = h->l1[j] = 0;
      for (i = 0; i < h->n; ++i)
 	  for (j = 0; j < h->fdim; ++j) {
 	       h->ee[j].val += h->items[i].ee[j].val;
 	       h->ee[j].err += h->items[i].ee[j].err;
+	       h->l1[j] += fabs(h->items[i].ee[j].val);
 	  }
      for (j = 0; j < h->fdim; ++j) h->drift[j] = 0;
 }
@@ -937,6 +942,7 @@ static int heap_push(heap *h, heap_item hi)
      for (i = 0; i < fdim; ++i) {
 	  h->ee[i].val += hi.ee[i].val;
 	  h->ee[i].err += hi.ee[i].err;
+	  h->l1[i] += fabs(hi.ee[i].val);
 	  h->drift[i] += DBL_EPSILON * fabs(h->ee[i].err);
      }
      insert = h->n++;
@@ -1010,6 +1016,7 @@ static heap_item heap_pop(heap *h)
 	       h->drift[i] += DBL_EPSILON * fabs(h->ee[i].err);
 	       h->ee[i].val -= ret.ee[i].val;
 	       h->ee[i].err -= ret.ee[i].err;
+	       h->l1[i] -= fabs(ret.ee[i].val);
 	  }
      }
      return ret;
@@ -1017,8 +1024,11 @@ static heap_item heap_pop(heap *h)
 
 /***************************************************************************/
 
+#include "abserrors.h"
+
 static int converged(unsigned fdim, const esterr *ee,
-		     double reqAbsError, double reqRelError, error_norm norm)
+		     double reqAbsError, double reqRelError, error_norm norm,
+		     const double *absErrors)
 #define ERR(j) ee[j].err
 #define VAL(j) ee[j].val
 #include "converged.h"
@@ -1092,7 +1102,7 @@ static int rulecubature(rule *r, unsigned fdim,
 			double reqAbsError, double reqRelError,
 			error_norm norm,
 			double *val, double *err, int parallel, int robust,
-			const int *cut)
+			const int *cut, const double *size)
 {
      size_t numEval = 0;
      heap regions;
@@ -1101,6 +1111,7 @@ static int rulecubature(rule *r, unsigned fdim,
      size_t nR = 0; /* how many there are; all others are in the heap */
      size_t nR_alloc = 0;
      esterr *ee = NULL;
+     double *absErrors = NULL; /* only if they follow the size */
      /* When robust is set, we apply a Cuba/Cuhre-style parent-child
         consistency check when splitting a region: if the sum of the
         children's rule estimates disagrees with the parent's prior
@@ -1127,6 +1138,10 @@ static int rulecubature(rule *r, unsigned fdim,
 
      ee = (esterr *) malloc(sizeof(esterr) * fdim);
      if (!ee) goto bad;
+     if (size) {
+	  absErrors = (double *) malloc(sizeof(double) * fdim);
+	  if (!absErrors) goto bad;
+     }
 
      /* Start with the whole domain, or with 2^k regions if k dimensions are
         to be cut at their center (see hcubature_cut in cubature.h). */
@@ -1159,9 +1174,15 @@ static int rulecubature(rule *r, unsigned fdim,
      while (numEval < maxEval || !maxEval) {
 	  if (!all_finite(fdim, regions.ee)) break;
 	  if (heap_drifted(&regions)) heap_sum_again(&regions);
-	  if (converged(fdim, regions.ee, reqAbsError, reqRelError, norm)) {
+	  set_abs_errors(fdim, reqAbsError, reqRelError,
+			 size, regions.l1, absErrors);
+	  if (converged(fdim, regions.ee, reqAbsError, reqRelError, norm,
+			absErrors)) {
 	       heap_sum_again(&regions);
-	       if (converged(fdim, regions.ee, reqAbsError, reqRelError, norm))
+	       set_abs_errors(fdim, reqAbsError, reqRelError,
+			      size, regions.l1, absErrors);
+	       if (converged(fdim, regions.ee, reqAbsError, reqRelError, norm,
+			     absErrors))
 		    break;
 	  }
 
@@ -1232,7 +1253,8 @@ static int rulecubature(rule *r, unsigned fdim,
 		    }
 		    numEval += r->num_points * 2;
 		    nR += 2;
-		    if (converged(fdim, ee, reqAbsError, reqRelError, norm))
+		    if (converged(fdim, ee, reqAbsError, reqRelError, norm,
+				  absErrors))
 			 break; /* other regions have small errs */
 	       } while (regions.n > 0 && (numEval < maxEval || !maxEval));
 	       if (eval_regions(nR, R, f, fdata, r)) goto bad;
@@ -1310,29 +1332,27 @@ static int rulecubature(rule *r, unsigned fdim,
      }
 
      /* re-sum integral and errors */
-     for (j = 0; j < fdim; ++j) val[j] = err[j] = 0;
-     for (i = 0; i < regions.n; ++i) {
-	  for (j = 0; j < fdim; ++j) {
-	       val[j] += regions.items[i].ee[j].val;
-	       err[j] += regions.items[i].ee[j].err;
-	  }
+     heap_sum_again(&regions);
+     for (j = 0; j < fdim; ++j) {
+	  val[j] = regions.ee[j].val;
+	  err[j] = regions.ee[j].err;
      }
 
      /* Did we exit the main loop because we hit the convergence check
         or because we ran out of maxEval? Re-evaluate the check against
         the final summed totals to give the caller an unambiguous
-        signal. We reuse the local `ee` scratch buffer for the check. */
+        signal. */
      {
 	  int final_status;
-	  for (j = 0; j < fdim; ++j) {
-	       ee[j].val = val[j];
-	       ee[j].err = err[j];
-	  }
-	  final_status = !all_finite(fdim, ee) ? FAILURE
-	       : converged(fdim, ee, reqAbsError, reqRelError, norm)
+	  set_abs_errors(fdim, reqAbsError, reqRelError,
+			 size, regions.l1, absErrors);
+	  final_status = !all_finite(fdim, regions.ee) ? FAILURE
+	       : converged(fdim, regions.ee, reqAbsError, reqRelError, norm,
+			   absErrors)
 	       ? SUCCESS : NOT_CONVERGED;
 	  /* printf("regions.nalloc = %d\n", regions.nalloc); */
 	  free(ee);
+	  free(absErrors);
 	  free(parent_ee);
 	  heap_free(&regions);
 	  free(R);
@@ -1341,6 +1361,7 @@ static int rulecubature(rule *r, unsigned fdim,
 
 bad:
      free(ee);
+     free(absErrors);
      free(parent_ee);
      heap_free(&regions);
      for (i = 0; i < nR; ++i) destroy_region(&R[i]);
@@ -1353,7 +1374,7 @@ static int cubature(unsigned fdim, integrand_v f, void *fdata,
 		    size_t maxEval, double reqAbsError, double reqRelError,
 		    error_norm norm,
 		    double *val, double *err, int parallel, int robust,
-		    const int *cut)
+		    const int *cut, const double *size)
 {
      rule *r;
      hypercube h;
@@ -1390,7 +1411,7 @@ static int cubature(unsigned fdim, integrand_v f, void *fdata,
 	  h.vol = fabs(h.vol);
 	  status = rulecubature(r, fdim, f, fdata, &h,
 				maxEval, reqAbsError, reqRelError, norm,
-				val, err, parallel, robust, cut);
+				val, err, parallel, robust, cut, size);
 	  if (negate && status != FAILURE)
 	       for (i = 0; i < fdim; ++i) val[i] = -val[i];
      }
@@ -1409,7 +1430,7 @@ int hcubature_v(unsigned fdim, integrand_v f, void *fdata,
 {
      return cubature(fdim, f, fdata, dim, xmin, xmax,
 		     maxEval, reqAbsError, reqRelError, norm, val, err,
-		     /*parallel=*/1, /*robust=*/0, /*cut=*/NULL);
+		     /*parallel=*/1, /*robust=*/0, /*cut=*/NULL, /*size=*/NULL);
 }
 
 int hcubature_v_robust(unsigned fdim, integrand_v f, void *fdata,
@@ -1420,18 +1441,19 @@ int hcubature_v_robust(unsigned fdim, integrand_v f, void *fdata,
 {
      return cubature(fdim, f, fdata, dim, xmin, xmax,
 		     maxEval, reqAbsError, reqRelError, norm, val, err,
-		     /*parallel=*/1, robust, /*cut=*/NULL);
+		     /*parallel=*/1, robust, /*cut=*/NULL, /*size=*/NULL);
 }
 
 int hcubature_v_cut(unsigned fdim, integrand_v f, void *fdata,
 		    unsigned dim, const double *xmin, const double *xmax,
 		    size_t maxEval, double reqAbsError, double reqRelError,
 		    error_norm norm,
-		    double *val, double *err, int robust, const int *cut)
+		    double *val, double *err, int robust, const int *cut,
+		    const double *size)
 {
      return cubature(fdim, f, fdata, dim, xmin, xmax,
 		     maxEval, reqAbsError, reqRelError, norm, val, err,
-		     /*parallel=*/1, robust, cut);
+		     /*parallel=*/1, robust, cut, size);
 }
 
 #include "vwrapper.h"
@@ -1450,7 +1472,7 @@ int hcubature(unsigned fdim, integrand f, void *fdata,
      d.f = f; d.fdata = fdata;
      ret = cubature(fdim, fv, &d, dim, xmin, xmax,
 		    maxEval, reqAbsError, reqRelError, norm, val, err,
-		    /*parallel=*/0, /*robust=*/0, /*cut=*/NULL);
+		    /*parallel=*/0, /*robust=*/0, /*cut=*/NULL, /*size=*/NULL);
      return ret;
 }
 
@@ -1462,14 +1484,15 @@ int hcubature_robust(unsigned fdim, integrand f, void *fdata,
 {
      return hcubature_cut(fdim, f, fdata, dim, xmin, xmax,
 			  maxEval, reqAbsError, reqRelError, norm, val, err,
-			  robust, /*cut=*/NULL);
+			  robust, /*cut=*/NULL, /*size=*/NULL);
 }
 
 int hcubature_cut(unsigned fdim, integrand f, void *fdata,
 		  unsigned dim, const double *xmin, const double *xmax,
 		  size_t maxEval, double reqAbsError, double reqRelError,
 		  error_norm norm,
-		  double *val, double *err, int robust, const int *cut)
+		  double *val, double *err, int robust, const int *cut,
+		  const double *size)
 {
      int ret;
      fv_data d;
@@ -1479,7 +1502,7 @@ int hcubature_cut(unsigned fdim, integrand f, void *fdata,
      d.f = f; d.fdata = fdata;
      ret = cubature(fdim, fv, &d, dim, xmin, xmax,
 		    maxEval, reqAbsError, reqRelError, norm, val, err,
-		    /*parallel=*/0, robust, cut);
+		    /*parallel=*/0, robust, cut, size);
      return ret;
 }
 

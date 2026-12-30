@@ -155,17 +155,28 @@ int hcubature_v_robust(unsigned fdim, integrand_v f, void *fdata,
    cut[i] != 0 is cut at its center before the first evaluation. The
    integration then starts with 2^k regions if k dimensions are cut. Use
    this if the integrand is discontinuous there. The error estimate may
-   not notice a discontinuity inside a region. cut can be NULL. */
+   not notice a discontinuity inside a region. cut can be NULL.
+
+   If size is not NULL, reqAbsError stands for the rounding errors of an
+   integrand of size 1, and the absolute tolerance follows smaller sizes.
+   size is an array of length fdim. size[j] has to be the largest absolute
+   value of integrand j so far, times the volume of the range. f has to
+   update it at every call, starting from 0. Where reqAbsError is larger
+   than reqRelError times size[j], it could accept a wrong result. There,
+   the absolute tolerance is reqRelError times an estimate of the integral
+   of the absolute value of integrand j. It is never above reqAbsError. */
 int hcubature_cut(unsigned fdim, integrand f, void *fdata,
 		  unsigned dim, const double *xmin, const double *xmax,
 		  size_t maxEval, double reqAbsError, double reqRelError,
 		  error_norm norm,
-		  double *val, double *err, int robust, const int *cut);
+		  double *val, double *err, int robust, const int *cut,
+		  const double *size);
 int hcubature_v_cut(unsigned fdim, integrand_v f, void *fdata,
 		    unsigned dim, const double *xmin, const double *xmax,
 		    size_t maxEval, double reqAbsError, double reqRelError,
 		    error_norm norm,
-		    double *val, double *err, int robust, const int *cut);
+		    double *val, double *err, int robust, const int *cut,
+		    const double *size);
 
 /* adaptive integration by increasing the degree of (tensor-product
    Clenshaw-Curtis) quadrature rules ("p-adaptive"), rather than
@@ -207,6 +218,19 @@ int pcubature_v_robust(unsigned fdim, integrand_v f, void *fdata,
 		       size_t maxEval, double reqAbsError, double reqRelError,
 		       error_norm norm,
 		       double *val, double *err, int robust);
+
+/* as pcubature_robust / pcubature_v_robust, with an absolute tolerance
+   that follows the size of the integrands, see hcubature_cut. */
+int pcubature_size(unsigned fdim, integrand f, void *fdata,
+		   unsigned dim, const double *xmin, const double *xmax,
+		   size_t maxEval, double reqAbsError, double reqRelError,
+		   error_norm norm,
+		   double *val, double *err, int robust, const double *size);
+int pcubature_v_size(unsigned fdim, integrand_v f, void *fdata,
+		     unsigned dim, const double *xmin, const double *xmax,
+		     size_t maxEval, double reqAbsError, double reqRelError,
+		     error_norm norm,
+		     double *val, double *err, int robust, const double *size);
 
 #ifdef __cplusplus
 }  /* extern "C" */

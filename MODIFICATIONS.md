@@ -30,12 +30,13 @@ original files have been kept.
 | December 2026 | `hcubature.c`, `pcubature.c` | If the integration fails before there are results, the value is 0 and the error infinite, not only if there is no rule for the number of dimensions. |
 | December 2026 | `clencurt.h`, `clencurt_gen.c` | The weights of the rules `m = 15` and `m = 16`, with 65537 and 131073 points in each dimension, were wrong and are replaced. The generator computed `4*j*j` as an `int`, which overflows from `j = 23171` on. It now uses `long double`. The new weights are the doubles nearest to the true ones, computed with proven error bounds and not with the generator. In the original, the weights from `m = 15` to `m = 19` are wrong for this reason. |
 | December 2026 | `pcubature.c` | The points of the first grid count for `maxEval`. The original leaves them out, so it can go on once more although `maxEval` is reached. |
+| December 2026 | `hcubature.c`, `pcubature.c`, `converged.h`, `abserrors.h` (new), `cubature.h` | `hcubature_cut` and `hcubature_v_cut` have the new argument `size`, and there are the new functions `pcubature_size` and `pcubature_v_size` with this argument. With it, `reqAbsError` is not used for tiny integrands, where it could accept a wrong result. See `cubature.h`. The functions of the original do not change. |
 
 ## Other changes
 
 | Date | Files | Change |
 |---|---|---|
-| December 2016 to December 2026 | `Makefile` | Was replaced by one that builds only `libcubature.a`. Since December 2026, it is the original again. The R package does not use it. |
+| December 2016 to December 2026 | `Makefile` | Was replaced by one that builds only `libcubature.a`. Since December 2026, it is the original again, with the new file `abserrors.h`. The R package does not use it. |
 | April 2025 and April 2026 | `hcubature.c` | If `_R_INTERFACE` is defined, an internal error calls `Rf_error` and does not end the process. |
 | December 2026 | `hcubature.c`, `pcubature.c` | All memory is freed if the integrand returns a value other than 0, or if there is not enough memory. In the original, `hcubature` keeps the memory of all regions then. `pcubature` checks one more request for memory, where the original writes to address 0. |
 | December 2026 | `hcubature.c`, `pcubature.c`, `cubature.h` | The comments on the functions with `robust` in their names, which were added in April 2026, no longer promise too much. No comment of the original was changed. |
