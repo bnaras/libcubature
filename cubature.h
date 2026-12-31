@@ -151,11 +151,15 @@ int hcubature_v_robust(unsigned fdim, integrand_v f, void *fdata,
 		       error_norm norm,
 		       double *val, double *err, int robust);
 
-/* as hcubature_robust / hcubature_v_robust, but every dimension i with
-   cut[i] != 0 is cut at its center before the first evaluation. The
-   integration then starts with 2^k regions if k dimensions are cut. Use
-   this if the integrand is discontinuous there. The error estimate may
-   not notice a discontinuity inside a region. cut can be NULL.
+/* as hcubature_robust / hcubature_v_robust, but every dimension i is cut
+   into parts[i] equal parts before the first evaluation. The integration
+   then starts with parts[0] * parts[1] * ... regions, and evaluates all of
+   them, even if this is more than maxEval. A number below 2 means no cut,
+   and parts can be NULL. Use this if the integrand has narrow peaks, which
+   the points of a single region can miss, or if it is discontinuous at
+   one of the cuts. The error estimate may not notice a discontinuity
+   inside a region. If there are too many regions, CUBATURE_FAILURE is
+   returned before the integrand is evaluated.
 
    If size is not NULL, reqAbsError stands for the rounding errors of an
    integrand of size 1, and the absolute tolerance follows smaller sizes.
@@ -169,13 +173,13 @@ int hcubature_cut(unsigned fdim, integrand f, void *fdata,
 		  unsigned dim, const double *xmin, const double *xmax,
 		  size_t maxEval, double reqAbsError, double reqRelError,
 		  error_norm norm,
-		  double *val, double *err, int robust, const int *cut,
+		  double *val, double *err, int robust, const int *parts,
 		  const double *size);
 int hcubature_v_cut(unsigned fdim, integrand_v f, void *fdata,
 		    unsigned dim, const double *xmin, const double *xmax,
 		    size_t maxEval, double reqAbsError, double reqRelError,
 		    error_norm norm,
-		    double *val, double *err, int robust, const int *cut,
+		    double *val, double *err, int robust, const int *parts,
 		    const double *size);
 
 /* adaptive integration by increasing the degree of (tensor-product

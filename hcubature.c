@@ -1102,11 +1102,12 @@ static int rulecubature(rule *r, unsigned fdim,
 			double reqAbsError, double reqRelError,
 			error_norm norm,
 			double *val, double *err, int parallel, int robust,
-			const int *cut, const double *size)
+			const int *parts, const double *size)
 {
      size_t numEval = 0;
      heap regions;
      unsigned i, j;
+     unsigned nstart = 1; /* how many regions there are at the start */
      region *R = NULL; /* array of regions to evaluate */
      size_t nR = 0; /* how many there are; all others are in the heap */
      size_t nR_alloc = 0;
@@ -1143,28 +1144,39 @@ static int rulecubature(rule *r, unsigned fdim,
 	  if (!absErrors) goto bad;
      }
 
-     /* Start with the whole domain, or with 2^k regions if k dimensions are
-        to be cut at their center (see hcubature_cut in cubature.h). */
-     nR_alloc = 2;
-     for (i = 0; cut && i < h->dim; ++i)
-	  if (cut[i]) {
-	       if (nR_alloc > INT_MAX / 2) goto bad;
-	       nR_alloc *= 2;
+     /* Start with the whole domain, or with a grid of equal parts of it (see
+        hcubature_cut in cubature.h). Too many regions are refused before
+        there is memory for them. */
+     for (i = 0; parts && i < h->dim; ++i)
+	  if (parts[i] > 1) {
+	       if (nstart > UINT_MAX / 2 / parts[i]) goto bad;
+	       nstart *= parts[i];
 	  }
+     if (alloc_rule_pts(r, nstart)) goto bad;
+     nR_alloc = nstart < 2 ? 2 : nstart; /* the main loop needs two */
      R = (region *) malloc(sizeof(region) * nR_alloc);
      if (!R) goto bad;
-     R[0] = make_region(h, fdim);
-     nR = 1;
-     if (!R[0].ee) goto bad;
-     for (i = 0; cut && i < h->dim; ++i)
-	  if (cut[i]) {
-	       unsigned n = nR;
-	       for (j = 0; j < n; ++j) {
-		    R[j].splitDim = i;
-		    if (cut_region(R+j, R+nR)) goto bad;
-		    ++nR;
+     while (nR < nstart) {
+	  size_t k = nR; /* its digits are the place in each dimension */
+	  region *part = &R[nR++];
+	  *part = make_region(h, fdim);
+	  if (!part->ee) goto bad;
+	  for (i = 0; parts && i < h->dim; ++i)
+	       if (parts[i] > 1) {
+		    /* From the edges, because these formulas are exact at 0
+		       and at the center of a symmetric range. Otherwise
+		       points can be beyond a singularity at 0. */
+		    double lo = h->data[i] - h->data[i + h->dim];
+		    double hi = h->data[i] + h->data[i + h->dim];
+		    double n = parts[i], place = k % parts[i];
+		    double from = ((n - place) * lo + place * hi) / n;
+		    double to = ((n - place - 1) * lo + (place + 1) * hi) / n;
+		    part->h.data[i] = 0.5 * (from + to);
+		    part->h.data[i + h->dim] = 0.5 * (to - from);
+		    k /= parts[i];
 	       }
-	  }
+	  part->h.vol = compute_vol(&part->h);
+     }
      if (eval_regions(nR, R, f, fdata, r)) goto bad;
      if (robust)
 	  apply_suspect_check(R, nR, fdim, &peak_density, root_vol);
@@ -1374,7 +1386,7 @@ static int cubature(unsigned fdim, integrand_v f, void *fdata,
 		    size_t maxEval, double reqAbsError, double reqRelError,
 		    error_norm norm,
 		    double *val, double *err, int parallel, int robust,
-		    const int *cut, const double *size)
+		    const int *parts, const double *size)
 {
      rule *r;
      hypercube h;
@@ -1411,7 +1423,7 @@ static int cubature(unsigned fdim, integrand_v f, void *fdata,
 	  h.vol = fabs(h.vol);
 	  status = rulecubature(r, fdim, f, fdata, &h,
 				maxEval, reqAbsError, reqRelError, norm,
-				val, err, parallel, robust, cut, size);
+				val, err, parallel, robust, parts, size);
 	  if (negate && status != FAILURE)
 	       for (i = 0; i < fdim; ++i) val[i] = -val[i];
      }
@@ -1430,7 +1442,7 @@ int hcubature_v(unsigned fdim, integrand_v f, void *fdata,
 {
      return cubature(fdim, f, fdata, dim, xmin, xmax,
 		     maxEval, reqAbsError, reqRelError, norm, val, err,
-		     /*parallel=*/1, /*robust=*/0, /*cut=*/NULL, /*size=*/NULL);
+		     /*parallel=*/1, /*robust=*/0, /*parts=*/NULL, /*size=*/NULL);
 }
 
 int hcubature_v_robust(unsigned fdim, integrand_v f, void *fdata,
@@ -1441,19 +1453,19 @@ int hcubature_v_robust(unsigned fdim, integrand_v f, void *fdata,
 {
      return cubature(fdim, f, fdata, dim, xmin, xmax,
 		     maxEval, reqAbsError, reqRelError, norm, val, err,
-		     /*parallel=*/1, robust, /*cut=*/NULL, /*size=*/NULL);
+		     /*parallel=*/1, robust, /*parts=*/NULL, /*size=*/NULL);
 }
 
 int hcubature_v_cut(unsigned fdim, integrand_v f, void *fdata,
 		    unsigned dim, const double *xmin, const double *xmax,
 		    size_t maxEval, double reqAbsError, double reqRelError,
 		    error_norm norm,
-		    double *val, double *err, int robust, const int *cut,
+		    double *val, double *err, int robust, const int *parts,
 		    const double *size)
 {
      return cubature(fdim, f, fdata, dim, xmin, xmax,
 		     maxEval, reqAbsError, reqRelError, norm, val, err,
-		     /*parallel=*/1, robust, cut, size);
+		     /*parallel=*/1, robust, parts, size);
 }
 
 #include "vwrapper.h"
@@ -1472,7 +1484,7 @@ int hcubature(unsigned fdim, integrand f, void *fdata,
      d.f = f; d.fdata = fdata;
      ret = cubature(fdim, fv, &d, dim, xmin, xmax,
 		    maxEval, reqAbsError, reqRelError, norm, val, err,
-		    /*parallel=*/0, /*robust=*/0, /*cut=*/NULL, /*size=*/NULL);
+		    /*parallel=*/0, /*robust=*/0, /*parts=*/NULL, /*size=*/NULL);
      return ret;
 }
 
@@ -1484,14 +1496,14 @@ int hcubature_robust(unsigned fdim, integrand f, void *fdata,
 {
      return hcubature_cut(fdim, f, fdata, dim, xmin, xmax,
 			  maxEval, reqAbsError, reqRelError, norm, val, err,
-			  robust, /*cut=*/NULL, /*size=*/NULL);
+			  robust, /*parts=*/NULL, /*size=*/NULL);
 }
 
 int hcubature_cut(unsigned fdim, integrand f, void *fdata,
 		  unsigned dim, const double *xmin, const double *xmax,
 		  size_t maxEval, double reqAbsError, double reqRelError,
 		  error_norm norm,
-		  double *val, double *err, int robust, const int *cut,
+		  double *val, double *err, int robust, const int *parts,
 		  const double *size)
 {
      int ret;
@@ -1502,7 +1514,7 @@ int hcubature_cut(unsigned fdim, integrand f, void *fdata,
      d.f = f; d.fdata = fdata;
      ret = cubature(fdim, fv, &d, dim, xmin, xmax,
 		    maxEval, reqAbsError, reqRelError, norm, val, err,
-		    /*parallel=*/0, robust, cut, size);
+		    /*parallel=*/0, robust, parts, size);
      return ret;
 }
 
