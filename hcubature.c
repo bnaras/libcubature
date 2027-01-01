@@ -208,6 +208,7 @@ static void destroy_region(region *R)
      R->ee = 0;
 }
 
+/* If this fails, there is no R2, and R still has to be destroyed. */
 static int cut_region(region *R, region *R2)
 {
      unsigned d = R->splitDim, dim = R->h.dim;
@@ -219,7 +220,11 @@ static int cut_region(region *R, region *R2)
      R->h.data[d] -= R->h.data[d + dim];
      R2->h.data[d] += R->h.data[d + dim];
      R2->ee = (esterr *) malloc(sizeof(esterr) * R2->fdim);
-     return R2->ee == NULL;
+     if (!R2->ee) {
+	  destroy_hypercube(&R2->h);
+	  return FAILURE;
+     }
+     return SUCCESS;
 }
 
 struct rule_s; /* forward declaration */
@@ -797,16 +802,21 @@ typedef struct {
      esterr *ee; /* array of length fdim of the total integrand & error */
 } heap;
 
-static void heap_resize(heap *h, size_t nalloc)
+/* If this fails, the heap is as before. */
+static int heap_resize(heap *h, size_t nalloc)
 {
-     h->nalloc = nalloc;
-     if (nalloc)
-         h->items = (heap_item *) realloc(h->items, sizeof(heap_item)*nalloc);
+     if (nalloc) {
+	 heap_item *items = (heap_item *) realloc(h->items, sizeof(heap_item)*nalloc);
+	 if (!items) return FAILURE;
+	 h->items = items;
+     }
      else {
          /* BSD realloc does not free for a zero-sized reallocation */
          free(h->items);
          h->items = NULL;
      }
+     h->nalloc = nalloc;
+     return SUCCESS;
 }
 
 static heap heap_alloc(size_t nalloc, unsigned fdim)
@@ -825,9 +835,11 @@ static heap heap_alloc(size_t nalloc, unsigned fdim)
      return h;
 }
 
-/* note that heap_free does not deallocate anything referenced by the items */
+/* also destroys the regions that are still in the heap */
 static void heap_free(heap *h)
 {
+     size_t i;
+     for (i = 0; i < h->n; ++i) destroy_region(&h->items[i]);
      h->n = 0;
      heap_resize(h, 0);
      h->fdim = 0;
@@ -839,15 +851,12 @@ static int heap_push(heap *h, heap_item hi)
      int insert;
      unsigned i, fdim = h->fdim;
 
+     if (h->n == h->nalloc && heap_resize(h, (h->n + 1) * 2)) return FAILURE;
      for (i = 0; i < fdim; ++i) {
 	  h->ee[i].val += hi.ee[i].val;
 	  h->ee[i].err += hi.ee[i].err;
      }
-     insert = h->n;
-     if (++(h->n) > h->nalloc) {
-	  heap_resize(h, h->n * 2);
-	  if (!h->items) return FAILURE;
-     }
+     insert = h->n++;
 
      while (insert) {
 	  int parent = (insert - 1) / 2;
@@ -860,11 +869,17 @@ static int heap_push(heap *h, heap_item hi)
      return SUCCESS;
 }
 
-static int heap_push_many(heap *h, size_t ni, heap_item *hi)
+/* Moves all *ni items to the heap, so *ni is 0 afterwards. If there is not
+   enough memory, it destroys those for which there is no room. */
+static int heap_push_many(heap *h, size_t *ni, heap_item *hi)
 {
-     size_t i;
-     for (i = 0; i < ni; ++i)
-	  if (heap_push(h, hi[i])) return FAILURE;
+     size_t i, n = *ni;
+     *ni = 0;
+     for (i = 0; i < n; ++i)
+	  if (heap_push(h, hi[i])) {
+	       for (; i < n; ++i) destroy_region(&hi[i]);
+	       return FAILURE;
+	  }
      return SUCCESS;
 }
 
@@ -944,6 +959,7 @@ static int rulecubature(rule *r, unsigned fdim,
      heap regions;
      unsigned i, j;
      region *R = NULL; /* array of regions to evaluate */
+     size_t nR = 0; /* how many there are; all others are in the heap */
      size_t nR_alloc = 0;
      esterr *ee = NULL;
      int ret;
@@ -961,9 +977,10 @@ static int rulecubature(rule *r, unsigned fdim,
      R = (region *) malloc(sizeof(region) * nR_alloc);
      if (!R) goto bad;
      R[0] = make_region(h, fdim);
+     nR = 1;
      if (!R[0].ee
 	 || eval_regions(1, R, f, fdata, r)
-	 || heap_push(&regions, R[0]))
+	 || heap_push_many(&regions, &nR, R))
 	       goto bad;
      numEval += r->num_points;
 
@@ -1000,31 +1017,37 @@ static int rulecubature(rule *r, unsigned fdim,
 		  out of N is only O(K log N), much better than the
 		  O(N) cost of the Bull and Freeman algorithm if K <<
 		  N, and it is also much simpler.] */
-	       size_t nR = 0;
 	       for (j = 0; j < fdim; ++j) ee[j] = regions.ee[j];
 	       do {
 		    if (nR + 2 > nR_alloc) {
+			 region *larger;
 			 nR_alloc = (nR + 2) * 2;
-			 R = (region *) realloc(R, nR_alloc * sizeof(region));
-			 if (!R) goto bad;
+			 larger = (region *) realloc(R, nR_alloc * sizeof(region));
+			 if (!larger) goto bad;
+			 R = larger;
 		    }
 		    R[nR] = heap_pop(&regions);
 		    for (j = 0; j < fdim; ++j) ee[j].err -= R[nR].ee[j].err;
-		    if (cut_region(R+nR, R+nR+1)) goto bad;
+		    if (cut_region(R+nR, R+nR+1)) {
+			 ++nR; /* the one that could not be cut */
+			 goto bad;
+		    }
 		    numEval += r->num_points * 2;
 		    nR += 2;
 		    if (converged(fdim, ee, reqAbsError, reqRelError, norm))
 			 break; /* other regions have small errs */
 	       } while (regions.n > 0 && (numEval < maxEval || !maxEval));
 	       if (eval_regions(nR, R, f, fdata, r)
-		   || heap_push_many(&regions, nR, R))
+		   || heap_push_many(&regions, &nR, R))
 		    goto bad;
 	  }
 	  else { /* minimize number of function evaluations */
 	       R[0] = heap_pop(&regions); /* get worst region */
-	       if (cut_region(R, R+1)
-		   || eval_regions(2, R, f, fdata, r)
-		   || heap_push_many(&regions, 2, R))
+	       nR = 1;
+	       if (cut_region(R, R+1)) goto bad;
+	       nR = 2;
+	       if (eval_regions(2, R, f, fdata, r)
+		   || heap_push_many(&regions, &nR, R))
 		    goto bad;
 	       numEval += r->num_points * 2;
 	  }
@@ -1037,7 +1060,6 @@ static int rulecubature(rule *r, unsigned fdim,
 	       val[j] += regions.items[i].ee[j].val;
 	       err[j] += regions.items[i].ee[j].err;
 	  }
-	  destroy_region(&regions.items[i]);
      }
      for (j = 0; j < fdim; ++j) {
 	  ee[j].val = val[j];
@@ -1054,6 +1076,7 @@ static int rulecubature(rule *r, unsigned fdim,
 bad:
      free(ee);
      heap_free(&regions);
+     for (i = 0; i < nR; ++i) destroy_region(&R[i]);
      free(R);
      return FAILURE;
 }

@@ -167,9 +167,11 @@ static int add_cacheval(valcache *vc,
      size_t ic = vc->ncache;
      size_t nval, vali = 0, ibuf = 0;
      double p[MAXDIM];
+     cacheval *c = (cacheval *) realloc(vc->c, sizeof(cacheval) * (ic + 1));
 
-     vc->c = (cacheval *) realloc(vc->c, sizeof(cacheval) * ++(vc->ncache));
-     if (!vc->c) return -1;
+     if (!c) return FAILURE; /* vc is as before */
+     vc->c = c;
+     ++(vc->ncache);
 
      vc->c[ic].mi = mi;
      memcpy(vc->c[ic].m, m, sizeof(unsigned) * dim);
@@ -368,6 +370,7 @@ int pcubature_v_buf(unsigned fdim, integrand_v f, void *fdata,
 	  goto done;
 
      val1 = (double *) malloc(sizeof(double) * fdim);
+     if (!val1) goto done; /* FAILURE */
 
      while (1) {
 	  unsigned mi;
