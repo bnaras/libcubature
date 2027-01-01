@@ -109,6 +109,11 @@
 #define SUCCESS 0
 #define FAILURE 1
 
+/* The most coordinates and values that can be stored.  Their number is
+   unsigned, and the number of bytes is size_t; neither may overflow. */
+#define MAX_DOUBLES ((size_t) -1 / sizeof(double) < UINT_MAX \
+		     ? (size_t) -1 / sizeof(double) : UINT_MAX)
+
 /***************************************************************************/
 /* Basic datatypes */
 
@@ -254,6 +259,8 @@ static int alloc_rule_pts(rule *r, unsigned num_regions)
 			       repeatedly calling alloc_rule_pts with
 			       growing num_regions only needs
 			       a logarithmic number of allocations */
+	  if (num_regions > MAX_DOUBLES / (r->dim + r->fdim) / r->num_points)
+	       return FAILURE;
 	  r->pts = (double *) malloc(sizeof(double) *
 				     (num_regions
 				      * r->num_points * (r->dim + r->fdim)));

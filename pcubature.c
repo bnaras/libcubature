@@ -27,6 +27,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <math.h>
+#include <limits.h>
 #include <float.h>
 
 #include "cubature.h"
@@ -40,6 +41,11 @@
 
 /* no point in supporting very high dimensional integrals here */
 #define MAXDIM (20U)
+
+/* The most values that one entry of the cache can store.  eval() counts
+   them as unsigned, and the number of bytes is size_t; neither may overflow. */
+#define MAX_DOUBLES ((size_t) -1 / sizeof(double) < UINT_MAX \
+		     ? (size_t) -1 / sizeof(double) : UINT_MAX)
 
 /***************************************************************************/
 /* For adaptive cubature, thanks to the nesting of the C-C rules, we
@@ -312,6 +318,7 @@ int pcubature_v_buf(unsigned fdim, integrand_v f, void *fdata,
      int ret = FAILURE;
      double V = 1;
      size_t numEval = 0, new_nbuf;
+     size_t grids; /* how many first grids one entry of the cache could store */
      unsigned i;
      valcache vc = {0, NULL};
      double *val1 = NULL;
@@ -331,6 +338,14 @@ int pcubature_v_buf(unsigned fdim, integrand_v f, void *fdata,
 	  val[i] = 0;
 	  err[i] = HUGE_VAL;
      }
+
+     /* the number of points of the first grid can overflow, so divide */
+     grids = MAX_DOUBLES / fdim;
+     for (i = 0; i < dim; ++i) {
+	  if (m[i] > clencurt_M) return FAILURE; /* there is no such rule */
+	  grids /= (1U << (m[i] + 1)) + 1;
+     }
+     if (grids == 0) return FAILURE;
 
      for (i = 0; i < dim; ++i)
 	  V *= (xmax[i] - xmin[i]) * 0.5; /* scale factor for C-C volume */
@@ -371,6 +386,7 @@ int pcubature_v_buf(unsigned fdim, integrand_v f, void *fdata,
 	  if (m[mi] > clencurt_M) goto done; /* FAILURE */
 
 	  new_nbuf = num_cacheval(m, mi, dim);
+	  if (new_nbuf > MAX_DOUBLES / fdim) goto done; /* FAILURE */
 	  if (new_nbuf > *nbuf && *nbuf < max_nbuf) {
 	       *nbuf = new_nbuf;
 	       if (*nbuf > max_nbuf) *nbuf = max_nbuf;
@@ -405,7 +421,7 @@ int pcubature_v(unsigned fdim, integrand_v f, void *fdata,
      size_t nbuf = 0;
      unsigned m[MAXDIM];
      double *buf = NULL;
-     memset(m, 0, sizeof(unsigned) * dim);
+     memset(m, 0, sizeof(m)); /* not dim, which may be above MAXDIM */
      ret = pcubature_v_buf(fdim, f, fdata, dim, xmin, xmax,
 				  maxEval, reqAbsError, reqRelError, norm,
 				  m, &buf, &nbuf, DEFAULT_MAX_NBUF, val, err);
@@ -428,7 +444,7 @@ int pcubature(unsigned fdim, integrand f, void *fdata,
      fv_data d;
 
      d.f = f; d.fdata = fdata;
-     memset(m, 0, sizeof(unsigned) * dim);
+     memset(m, 0, sizeof(m)); /* not dim, which may be above MAXDIM */
      ret = pcubature_v_buf(
 	  fdim, fv, &d, dim, xmin, xmax, 
 	  maxEval, reqAbsError, reqRelError, norm,
