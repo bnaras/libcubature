@@ -1,0 +1,61 @@
+1. The weights of the rules with 65537 or more points, in pcubature
+normal density with standard deviation s on (-1,1)
+s = 1e-03                                  return 0  value 1          error 6.44e-15   exact 1         evaluations 8193
+s = 1e-04                                  return 0  value 1          error 9.43e-10   exact 1         evaluations 65537
+s = 5e-05                                  return 0  value 1          error 9.44e-10   exact 1         evaluations 131073
+s = 2e-05                                  return 0  value 1          error 4.5e-14    exact 1         evaluations 524289
+s = 1e-05                                  return 0  value 1          error 4.61e-12   exact 1         evaluations 1048577
+1 + cos(100000 x) on (-1,1)                return 0  value 2          error 1.13e-13   exact 2         evaluations 131073
+x^0.1 on (0,1)
+relative tolerance 1e-08                   return 0  value 0.909090908134  actual error 9.6e-10  estimated error 3.4e-09  evaluations 8193
+relative tolerance 1e-09                   return 0  value 0.909090908883  actual error 2.1e-10  estimated error 7.5e-10  evaluations 16385
+relative tolerance 1e-10                   return 0  value 0.909090909081  actual error 9.9e-12  estimated error 3.5e-11  evaluations 65537
+relative tolerance 1e-11                   return 0  value 0.909090909089  actual error 2.2e-12  estimated error 7.7e-12  evaluations 131073
+
+2. NaN and infinite results
+hcubature, NaN for x < 0.5                 return 1  value nan        error nan        exact nan       evaluations 15
+pcubature, NaN for x < 0.5                 return 1  value nan        error 0          exact nan       evaluations 3
+hcubature, infinite at the center          return 1  value inf        error nan        exact 2.82843   evaluations 15
+pcubature, infinite at the center          return 1  value inf        error 0          exact 2.82843   evaluations 3
+
+3. Lower limit above the upper limit
+hcubature, 1 dimension, 0 to 1             return 0  value 0.499986   error 2.12e-07   exact 0.499986  evaluations 405
+hcubature, 1 dimension, 1 to 0             return 0  value -0.499986  error 2.12e-07   exact -0.499986 evaluations 405
+hcubature, 2 dimensions, 1 to 0            return 0  value 0.25001    error 2.34e-05   exact 0.249986  evaluations 1037
+hcubature, 3 dimensions, 1 to 0            return 0  value -0.127062  error 0.00109    exact -0.124989 evaluations 693
+pcubature, 1 dimension, 1 to 0             return 0  value -0.50034   error 0.000393   exact -0.499986 evaluations 65
+
+4. ERROR_PAIRED when both values are negative
+hcubature, both positive                   return 0  value 0.632121   error 7.02e-15   exact 0.632121  evaluations 315
+hcubature, both negative                   return 0  value -0.632121  error 7.02e-15   exact -0.632121 evaluations 315
+pcubature, both positive                   return 0  value 0.632121   error 4.44e-16   exact 0.632121  evaluations 129
+pcubature, both negative                   return 0  value -0.632121  error 4.44e-16   exact -0.632121 evaluations 129
+
+5. p (1+x)^(-1-p) on (0,Inf): infinity at t = 1 (README) or at t = 0
+p = 0.1, x = t/(1-t)                       return 1  value nan        error nan        exact 1         evaluations 1425
+p = 0.1, x = (1-t)/t                       return 0  value 1          error 9.57e-09   exact 1         evaluations 7725
+p = 0.3, x = t/(1-t)                       return 1  value nan        error nan        exact 1         evaluations 1425
+p = 0.3, x = (1-t)/t                       return 0  value 1          error 9.08e-09   exact 1         evaluations 2625
+p = 0.5, x = t/(1-t)                       return 1  value nan        error nan        exact 1         evaluations 1425
+p = 0.5, x = (1-t)/t                       return 0  value 1          error 9.84e-09   exact 1         evaluations 1545
+p = 0.7, x = t/(1-t)                       return 0  value 1          error 6.62e-09   exact 1         evaluations 1095
+p = 0.7, x = (1-t)/t                       return 0  value 1          error 6.62e-09   exact 1         evaluations 1095
+p = 0.9, x = t/(1-t)                       return 0  value 1          error 6.98e-09   exact 1         evaluations 795
+p = 0.9, x = (1-t)/t                       return 0  value 1          error 6.98e-09   exact 1         evaluations 795
+p = 1.1, x = t/(1-t)                       return 0  value 1          error 7.76e-09   exact 1         evaluations 645
+p = 1.1, x = (1-t)/t                       return 0  value 1          error 7.76e-09   exact 1         evaluations 645
+
+6. sqrt(1.2-x) on (1,1.2), which is NaN beyond the upper limit
+hcubature                                  return 0  value 0.0596285  error 3.16e-05   exact 0.0596285 evaluations 135
+pcubature                                  return 0  value 0.0596261  error 1.76e-05   exact 0.0596285 evaluations 17
+
+7. Many dimensions or integrands, each in its own process
+hcubature, 64 dimensions                   return 1
+pcubature, 64 dimensions                   return 1
+hcubature, 20 dimensions, 2027 integrands  return 1
+
+8. pcubature with maxEval = 100 in 6 dimensions, where the first grid has 729 points
+evaluations 729
+
+9. hcubature in 3 dimensions, with an integrand that stops it after 1000 evaluations
+return 1, memory in use after 20000 calls: 0 MB more than before

@@ -1,0 +1,81 @@
+1. The weights of the rules with 65537 or more points
+normal density with standard deviation 0.001: pquadrature(x -> exp(-(x/0.001)^2/2) / (0.001*sqrt(2pi)), -1, 1)
+    0.9999999999999596, error 6.439293542825908e-15   (8193 evaluations)
+    exact: 1
+normal density with standard deviation 0.0001: pquadrature(x -> exp(-(x/0.0001)^2/2) / (0.0001*sqrt(2pi)), -1, 1)
+    0.999999999999609, error 9.43112032913973e-10   (65537 evaluations)
+    exact: 1
+normal density with standard deviation 5.0e-5: pquadrature(x -> exp(-(x/5.0e-5)^2/2) / (5.0e-5*sqrt(2pi)), -1, 1)
+    0.9999999999989528, error 9.438307913001154e-10   (131073 evaluations)
+    exact: 1
+normal density with standard deviation 2.0e-5: pquadrature(x -> exp(-(x/2.0e-5)^2/2) / (2.0e-5*sqrt(2pi)), -1, 1)
+    0.9999999999991851, error 4.496403249731884e-14   (524289 evaluations)
+    exact: 1
+normal density with standard deviation 1.0e-5: pquadrature(x -> exp(-(x/1.0e-5)^2/2) / (1.0e-5*sqrt(2pi)), -1, 1)
+    0.9999999999922852, error 4.609868042848575e-12   (1048577 evaluations)
+    exact: 1
+pquadrature(x -> 1 + cos(100_000x), -1, 1)
+    2.0000007149760184, error 1.127986593019159e-13   (131073 evaluations)
+    exact: 2.0000007149759593
+pquadrature(x -> x^0.1, 0, 1, reltol = 1e-10)
+    0.9090909090810422, error 3.547628857347718e-11   (65537 evaluations)
+    exact: 0.9090909090909091
+
+2. NaN is returned as a success. sin(x)/x is NaN at 0, the center of the interval
+hquadrature(x -> sin(x)/x, -1, 1)
+    EXCEPTION: hcubature error 1   (15 evaluations)
+    exact: 1.892166140734366
+pquadrature(x -> sin(x)/x, -1, 1)
+    EXCEPTION: hcubature error 1   (3 evaluations)
+    exact: 1.892166140734366
+
+3. The lower limit is above the upper limit
+hquadrature(x -> sqrt(abs(x - 0.3)), 0, 1, reltol = 1e-6)
+    0.49998584744427355, error 2.1238824326522504e-7   (405 evaluations)
+    exact: 0.49998585721693506
+hquadrature(x -> sqrt(abs(x - 0.3)), 1, 0, reltol = 1e-6)
+    -0.49998584744427355, error 2.1238824326522504e-7   (405 evaluations)
+    exact: -0.49998585721693506
+
+4. PAIRED, for the complex integrand s (exp(-x) + i sqrt(x)), with maxevals = 10^6
+s = 1
+    [0.6321205588285577, 0.6666666670773991], error [7.017947987503857e-15, 6.894118538747141e-7]   (315 evaluations)
+    exact: [0.6321205588285577, 0.6666666666666666]
+s = -1
+    [-0.6321205588285577, -0.6666666670773991], error [7.017947987503857e-15, 6.894118538747141e-7]   (315 evaluations)
+    exact: [-0.6321205588285577, -0.6666666666666666]
+
+5. 0.5 (1+x)^(-1.5) on (0, Inf)
+x = t/(1-t), as in the README of the C library
+    EXCEPTION: hcubature error 1   (1425 evaluations)
+    exact: 1.0
+x = (1-t)/t
+    0.9999999995186999, error 9.843581179147888e-9   (1545 evaluations)
+    exact: 1.0
+
+6. pcubature evaluates beyond the limits
+pquadrature(x -> sqrt(1.2 - x), 1, 1.2, reltol = 1e-3)
+    0.05962607542770206, error 1.759007238592153e-5   (17 evaluations)
+    exact: 0.059628479399994404
+
+7. Many dimensions
+pcubature in 64 dimensions
+    an exception, and Julia goes on
+hcubature in 20 dimensions with 2027 integrands
+    an exception, and Julia goes on
+
+8. maxevals = 100 in 6 dimensions, where the first grid has 729 points
+pcubature
+    0.17400147376307165, error 0.007363667478697822   (729 evaluations)
+    exact: 0.17350422691704598
+
+9. An exception in the integrand, after 1000 evaluations in 3 dimensions
+MB more memory in use after each of three rounds of 50000 times: 1, 0, 0
+
+The two questions
+maxevals = 45 is reached: hquadrature(x -> 1 + cos(300x), 0, 1)
+    1.1261409616607543, error 0.6151156677808983   (45 evaluations)
+    exact: 0.9966674805336628
+issue 53: pquadrature(x -> exp(-cos(4pi * x)), 0, 1)
+    0.3678794411714423, error 5.551115123125783e-17   (3 evaluations)
+    exact: 1.2660658777520084
