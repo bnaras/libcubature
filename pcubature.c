@@ -317,7 +317,7 @@ int pcubature_v_buf(unsigned fdim, integrand_v f, void *fdata,
 {
      int ret = FAILURE;
      double V = 1;
-     size_t numEval = 0, new_nbuf;
+     size_t numEval, new_nbuf;
      size_t grids; /* how many first grids one entry of the cache could store */
      unsigned i;
      valcache vc = {0, NULL};
@@ -351,6 +351,7 @@ int pcubature_v_buf(unsigned fdim, integrand_v f, void *fdata,
 	  V *= (xmax[i] - xmin[i]) * 0.5; /* scale factor for C-C volume */
 
      new_nbuf = num_cacheval(m, dim, dim);
+     numEval = new_nbuf;
 
      if (max_nbuf < 1) max_nbuf = 1;
      if (new_nbuf > max_nbuf) new_nbuf = max_nbuf;
